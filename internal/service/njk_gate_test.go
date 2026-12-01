@@ -50,17 +50,21 @@ func TestParseNJKGateDecisionRejectsZeroWeights(t *testing.T) {
 }
 
 func TestPickNJKGateAction(t *testing.T) {
-	weights := njkGateWeights{Text: 50, MoreContext: 20, Meme: 30}
+	weights := njkGateWeights{Text: 30, MoreContext: 20, Meme: 20, SendFace: 15, StickFace: 15}
 	cases := []struct {
 		roll int
 		want njkGateAction
 	}{
 		{0, njkGateActionText},
-		{49, njkGateActionText},
-		{50, njkGateActionMoreContext},
-		{69, njkGateActionMoreContext},
-		{70, njkGateActionMeme},
-		{99, njkGateActionMeme},
+		{29, njkGateActionText},
+		{30, njkGateActionMoreContext},
+		{49, njkGateActionMoreContext},
+		{50, njkGateActionMeme},
+		{69, njkGateActionMeme},
+		{70, njkGateActionSendFace},
+		{84, njkGateActionSendFace},
+		{85, njkGateActionStickFace},
+		{99, njkGateActionStickFace},
 	}
 	for _, tc := range cases {
 		got := pickNJKGateAction(weights, func(total int) int {

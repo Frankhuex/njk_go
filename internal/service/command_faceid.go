@@ -3,11 +3,13 @@ package service
 import (
 	"context"
 	"fmt"
+	"log"
 	"strconv"
 	"strings"
 
 	"njk_go/internal/dal/model"
 	"njk_go/internal/napcat"
+	"njk_go/internal/util/urand"
 )
 
 const (
@@ -176,6 +178,40 @@ func (s *Service) handleSearchFaceCommand(ctx context.Context, groupID string, m
 		EmojiLikeIDs:       emojiIDs,
 		ShouldSave:         false,
 	}, nil
+}
+
+func (s *Service) pickFaceIDWithRandomFallback(ctx context.Context, groupID string, keywords []string) (string, bool) {
+	if s == nil || s.store == nil {
+		log.Printf("【NJK系统表情检索跳过】group=%s reason=store未初始化", groupID)
+		return "", false
+	}
+
+	if len(keywords) > 0 {
+		candidates, err := s.store.SearchFacesByKeywords(ctx, keywords, njkMemeTopK)
+		if err != nil {
+			log.Printf("【NJK系统表情检索失败】group=%s keywords=%v err=%v", groupID, keywords, err)
+		} else if len(candidates) == 0 {
+			log.Printf("【NJK系统表情未命中】group=%s keywords=%v", groupID, keywords)
+		} else {
+			selected := candidates[urand.Range(0, len(candidates)-1)]
+			log.Printf("【NJK命中系统表情】group=%s candidates=%d face_id=%s keywords=%v", groupID, len(candidates), selected.FaceID, keywords)
+			return selected.FaceID, true
+		}
+	}
+
+	log.Printf("【NJK系统表情兜底随机抽取】group=%s keywords=%v", groupID, keywords)
+	candidates, err := s.store.RandomFaces(ctx, njkMemeTopK)
+	if err != nil {
+		log.Printf("【NJK随机系统表情查询失败】group=%s err=%v", groupID, err)
+		return "", false
+	}
+	if len(candidates) == 0 {
+		log.Printf("【NJK随机系统表情为空】group=%s", groupID)
+		return "", false
+	}
+	selected := candidates[0]
+	log.Printf("【NJK随机命中系统表情】group=%s face_id=%s", groupID, selected.FaceID)
+	return selected.FaceID, true
 }
 
 func formatSingleFaceWithTagCQ(faceID string, tags string) string {

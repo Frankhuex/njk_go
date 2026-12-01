@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"njk_go/internal/client/pgstore"
+	"njk_go/internal/napcat"
 	"njk_go/internal/util/urand"
 	"njk_go/internal/util/utext"
 	"njk_go/internal/util/utime"
@@ -141,6 +142,34 @@ func (s *Service) GenerateNJKReply(ctx context.Context, cmdCtx CommandContext) (
 			return &OutboundAction{GroupID: cmdCtx.GroupID, ImageURLs: []string{imageURL}}, nil
 		}
 		log.Printf("【NJK表情包无可用图片】group=%s keywords=%v", cmdCtx.GroupID, memeKeywords)
+		return nil, nil
+
+	case njkGateActionSendFace:
+		if faceID, ok := s.pickFaceIDWithRandomFallback(ctx, cmdCtx.GroupID, memeKeywords); ok {
+			return &OutboundAction{
+				GroupID:  cmdCtx.GroupID,
+				Segments: []napcat.MessageSegment{napcat.NewFaceSegment(napcat.ID(faceID))},
+			}, nil
+		}
+		log.Printf("【NJK系统表情无可用face】group=%s keywords=%v", cmdCtx.GroupID, memeKeywords)
+		return nil, nil
+
+	case njkGateActionStickFace:
+		if faceID, ok := s.pickFaceIDWithRandomFallback(ctx, cmdCtx.GroupID, memeKeywords); ok {
+			if cmdCtx.MessageID == "" {
+				log.Printf("【NJK贴表情缺少message_id，改发face】group=%s face_id=%s", cmdCtx.GroupID, faceID)
+				return &OutboundAction{
+					GroupID:  cmdCtx.GroupID,
+					Segments: []napcat.MessageSegment{napcat.NewFaceSegment(napcat.ID(faceID))},
+				}, nil
+			}
+			return &OutboundAction{
+				GroupID:            cmdCtx.GroupID,
+				EmojiLikeMessageID: cmdCtx.MessageID,
+				EmojiLikeIDs:       []string{faceID},
+			}, nil
+		}
+		log.Printf("【NJK贴表情无可用face】group=%s keywords=%v", cmdCtx.GroupID, memeKeywords)
 		return nil, nil
 
 	default:

@@ -625,6 +625,23 @@ LIMIT ?`, strings.Join(whereParts, " OR "), strings.Join(scoreParts, " + "))
 	return faces, nil
 }
 
+func (s *Store) RandomFaces(ctx context.Context, limit int) ([]model.Face, error) {
+	if limit <= 0 {
+		return nil, nil
+	}
+	const querySQL = `
+SELECT face_id, tags
+FROM face
+ORDER BY RANDOM()
+LIMIT ?`
+
+	var faces []model.Face
+	if err := s.db.WithContext(ctx).Raw(querySQL, limit).Scan(&faces).Error; err != nil {
+		return nil, err
+	}
+	return faces, nil
+}
+
 func (s *Store) MessagesSince(ctx context.Context, groupID string, start time.Time) ([]StoredMessage, error) {
 	var rows []StoredMessage
 	err := s.db.WithContext(ctx).

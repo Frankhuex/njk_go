@@ -15,6 +15,8 @@ const (
 	njkGateActionText        njkGateAction = "text"
 	njkGateActionMoreContext njkGateAction = "more_context"
 	njkGateActionMeme        njkGateAction = "meme"
+	njkGateActionSendFace    njkGateAction = "send_face"
+	njkGateActionStickFace   njkGateAction = "stick_face"
 
 	njkInitialHistoryMin  = 10
 	njkInitialHistoryMax  = 30
@@ -29,10 +31,13 @@ type njkGateWeights struct {
 	Text        int `json:"text"`
 	MoreContext int `json:"more_context"`
 	Meme        int `json:"meme"`
+	SendFace    int `json:"send_face"`
+	StickFace   int `json:"stick_face"`
 }
 
 type njkGateDecision struct {
 	Weights      njkGateWeights `json:"weights"`
+	Keywords     []string       `json:"keywords"`
 	MemeKeywords []string       `json:"meme_keywords"`
 }
 
@@ -56,12 +61,23 @@ func parseNJKGateDecision(raw string) (*njkGateDecision, error) {
 	if decision.Weights.Meme < 0 {
 		decision.Weights.Meme = 0
 	}
-	total := decision.Weights.Text + decision.Weights.MoreContext + decision.Weights.Meme
+	if decision.Weights.SendFace < 0 {
+		decision.Weights.SendFace = 0
+	}
+	if decision.Weights.StickFace < 0 {
+		decision.Weights.StickFace = 0
+	}
+	total := decision.Weights.Text + decision.Weights.MoreContext + decision.Weights.Meme + decision.Weights.SendFace + decision.Weights.StickFace
 	if total <= 0 {
 		return nil, fmt.Errorf("invalid gate weights total=%d", total)
 	}
 
-	decision.MemeKeywords = sanitizeMemeKeywords(decision.MemeKeywords)
+	rawKeywords := decision.Keywords
+	if len(rawKeywords) == 0 {
+		rawKeywords = decision.MemeKeywords
+	}
+	decision.Keywords = sanitizeMemeKeywords(rawKeywords)
+	decision.MemeKeywords = decision.Keywords
 	return &decision, nil
 }
 
@@ -87,7 +103,9 @@ func pickNJKGateAction(weights njkGateWeights, draw func(total int) int) njkGate
 	textWeight := max(weights.Text, 0)
 	moreContextWeight := max(weights.MoreContext, 0)
 	memeWeight := max(weights.Meme, 0)
-	total := textWeight + moreContextWeight + memeWeight
+	sendFaceWeight := max(weights.SendFace, 0)
+	stickFaceWeight := max(weights.StickFace, 0)
+	total := textWeight + moreContextWeight + memeWeight + sendFaceWeight + stickFaceWeight
 	if total <= 0 {
 		return njkGateActionText
 	}
@@ -103,10 +121,19 @@ func pickNJKGateAction(weights njkGateWeights, draw func(total int) int) njkGate
 	if roll < textWeight {
 		return njkGateActionText
 	}
-	if roll < textWeight+moreContextWeight {
+	roll -= textWeight
+	if roll < moreContextWeight {
 		return njkGateActionMoreContext
 	}
-	return njkGateActionMeme
+	roll -= moreContextWeight
+	if roll < memeWeight {
+		return njkGateActionMeme
+	}
+	roll -= memeWeight
+	if roll < sendFaceWeight {
+		return njkGateActionSendFace
+	}
+	return njkGateActionStickFace
 }
 
 func (s *Service) decideNJKGate(ctx context.Context, groupID string, textHistory string) (*njkGateDecision, bool) {
