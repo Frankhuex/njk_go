@@ -89,13 +89,13 @@ const (
 .aic：继续上一个.ai的话题
 指令本身不保存，指令回答会保存。`
 	helpText3 = `3. face系列
-.face n：取前n条消息发出的face贴出
-.faceid x 或 .faceid x-y：将id闭区间的face同时发出与贴出（后加 tag 可同时展示标签）
-.faceid n add tag xxx yyy：给指定id的face追加空格分隔的标签
-.faceid n delete tag：清空指定id的face标签
-.searchface 关键词：按空格分隔的关键词检索face，同时发出与贴出
-.getfaceid n：提取前n条消息发出与被贴的face id
-.allface：所有face id`
+.face n：贴前n条消息的face
+.faceid x[-y] [tag]：发并贴指定face（加tag显示标签）
+.faceid n add tag 词...：追加tag
+.faceid n delete tag：清空tag
+.searchface 词...：搜tag并贴发face
+.getfaceid n：查前n条消息face id
+.allface / .sendallface：列/发全部face`
 	helpText4 = `4. 文件工具
 .json n：打印前n条消息的segments的raw_json
 .file n：把前n条消息中的图片/动图作为文件发出`
@@ -106,7 +106,7 @@ const (
 .send 正文：发送一条字符串消息，仅去掉指令后的一个空格，指令和发送消息均不入库
 .sendjson JSON：发送一条JSON消息段，指令和发送消息均不入库
 .生图 n：结合前n条消息，以全部消息文本为提示词，以最新图片为参考图生图
-.meme 关键词：按空格分隔的关键词检索表情包并随机发出一张（不填关键词则随机发一张）
+.meme [词...]：搜发随机表情包（留空全库随机）
 .xdy：掷x次y面骰子并求和
 .报告 n：生成前n天的报告
 .model：列出模型配置`
