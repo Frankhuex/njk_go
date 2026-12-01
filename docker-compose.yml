@@ -9,7 +9,7 @@ services:
             - 11002:6099
         extra_hosts: # 重要的映射，让Docker内可访问外面端口
             - "host.docker.internal:host-gateway"
-        container_name: napcat-njk # 必须修改成不重复的名称
+        container_name: napcat_njk # 必须修改成不重复的名称
         network_mode: bridge
         image: mlikiowa/napcat-docker:latest
         mem_limit: 512m
