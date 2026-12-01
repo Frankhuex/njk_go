@@ -29,6 +29,7 @@ func newFace(db *gorm.DB, opts ...gen.DOOption) face {
 	tableName := _face.faceDo.TableName()
 	_face.ALL = field.NewAsterisk(tableName)
 	_face.FaceID = field.NewString(tableName, "face_id")
+	_face.Tags = field.NewString(tableName, "tags")
 
 	_face.fillFieldMap()
 
@@ -40,6 +41,7 @@ type face struct {
 
 	ALL    field.Asterisk
 	FaceID field.String
+	Tags   field.String
 
 	fieldMap map[string]field.Expr
 }
@@ -57,6 +59,7 @@ func (f face) As(alias string) *face {
 func (f *face) updateTableName(table string) *face {
 	f.ALL = field.NewAsterisk(table)
 	f.FaceID = field.NewString(table, "face_id")
+	f.Tags = field.NewString(table, "tags")
 
 	f.fillFieldMap()
 
@@ -81,8 +84,9 @@ func (f *face) GetFieldByName(fieldName string) (field.OrderExpr, bool) {
 }
 
 func (f *face) fillFieldMap() {
-	f.fieldMap = make(map[string]field.Expr, 1)
+	f.fieldMap = make(map[string]field.Expr, 2)
 	f.fieldMap["face_id"] = f.FaceID
+	f.fieldMap["tags"] = f.Tags
 }
 
 func (f face) clone(db *gorm.DB) face {

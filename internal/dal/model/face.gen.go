@@ -8,7 +8,8 @@ const TableNameFace = "face"
 
 // Face mapped from table <face>
 type Face struct {
-	FaceID string `gorm:"column:face_id;primaryKey" json:"face_id"`
+	FaceID string  `gorm:"column:face_id;primaryKey" json:"face_id"`
+	Tags   *string `gorm:"column:tags" json:"tags"`
 }
 
 // TableName Face's table name

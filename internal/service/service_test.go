@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"net"
-	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -548,23 +547,20 @@ func TestFormatAllFaceIDsCompressesContiguousRanges(t *testing.T) {
 	}
 }
 
-func TestBuildSendAllFaceSegments(t *testing.T) {
-	got := buildSendAllFaceSegments([]string{"1", "2"})
-	want := []napcat.MessageSegment{
-		napcat.NewTextSegment("1"),
-		napcat.NewFaceSegment("1"),
-		napcat.NewTextSegment("，"),
-		napcat.NewTextSegment("2"),
-		napcat.NewFaceSegment("2"),
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("unexpected segments: %#v", got)
+func TestFormatSendAllFaceCQ(t *testing.T) {
+	got := formatFacesWithTagsCQ([]model.Face{
+		{FaceID: "1"},
+		{FaceID: "2"},
+	})
+	want := "1[CQ:face,id=1]，2[CQ:face,id=2]"
+	if got != want {
+		t.Fatalf("unexpected sendallface text: got=%q want=%q", got, want)
 	}
 }
 
-func TestBuildSendAllFaceSegmentsEmpty(t *testing.T) {
-	if got := buildSendAllFaceSegments(nil); len(got) != 0 {
-		t.Fatalf("expected empty segments, got %#v", got)
+func TestFormatSendAllFaceCQEmpty(t *testing.T) {
+	if got := formatFacesWithTagsCQ(nil); got != "" {
+		t.Fatalf("expected empty text, got %q", got)
 	}
 }
 

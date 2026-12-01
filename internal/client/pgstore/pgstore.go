@@ -7,7 +7,6 @@ import (
 	"sort"
 	"strings"
 	"time"
-	"unicode"
 
 	"njk_go/internal/dal/model"
 	"njk_go/internal/util/uface"
@@ -237,10 +236,15 @@ func (s *Store) SearchMemesByKeywords(ctx context.Context, keywords []string, li
 	cleaned := make([]string, 0, len(keywords))
 	seen := make(map[string]struct{}, len(keywords))
 	for _, keyword := range keywords {
-		tokens := strings.FieldsFunc(keyword, func(r rune) bool {
-			return unicode.IsSpace(r) || unicode.IsPunct(r) || unicode.IsSymbol(r)
-		})
-		for _, token := range tokens {
+		for _, field := range strings.Fields(keyword) {
+			token := strings.Map(func(r rune) rune {
+				switch r {
+				case '&', '|', '!', '(', ')', ':', '*', '\'', '\\', '<', '>':
+					return -1
+				default:
+					return r
+				}
+			}, field)
 			if token == "" {
 				continue
 			}
@@ -248,7 +252,7 @@ func (s *Store) SearchMemesByKeywords(ctx context.Context, keywords []string, li
 				continue
 			}
 			seen[token] = struct{}{}
-			cleaned = append(cleaned, token+":*")
+			cleaned = append(cleaned, "'"+token+"':*")
 		}
 	}
 	if len(cleaned) == 0 {
@@ -491,6 +495,143 @@ func (s *Store) AllFaceIDs(ctx context.Context) ([]string, error) {
 	uslice.SortIntStrings(allFaceIDs)
 
 	return allFaceIDs, nil
+}
+
+func (s *Store) AllFaces(ctx context.Context) ([]model.Face, error) {
+	var faces []model.Face
+	if err := s.db.WithContext(ctx).Model(&model.Face{}).Find(&faces).Error; err != nil {
+		return nil, err
+	}
+	if len(faces) == 0 {
+		return faces, nil
+	}
+	faceMap := make(map[string]model.Face, len(faces))
+	ids := make([]string, 0, len(faces))
+	for _, item := range faces {
+		faceMap[item.FaceID] = item
+		ids = append(ids, item.FaceID)
+	}
+	uslice.SortIntStrings(ids)
+	sorted := make([]model.Face, 0, len(ids))
+	for _, id := range ids {
+		sorted = append(sorted, faceMap[id])
+	}
+	return sorted, nil
+}
+
+func (s *Store) FaceTagsByIDs(ctx context.Context, faceIDs []string) (map[string]string, error) {
+	result := make(map[string]string, len(faceIDs))
+	if len(faceIDs) == 0 {
+		return result, nil
+	}
+	var faces []model.Face
+	if err := s.db.WithContext(ctx).Model(&model.Face{}).Where("face_id IN ?", faceIDs).Find(&faces).Error; err != nil {
+		return nil, err
+	}
+	for _, item := range faces {
+		if item.Tags != nil && strings.TrimSpace(*item.Tags) != "" {
+			result[item.FaceID] = strings.TrimSpace(*item.Tags)
+		}
+	}
+	return result, nil
+}
+
+func (s *Store) AppendFaceTags(ctx context.Context, faceID string, newTags []string) (string, bool, error) {
+	var face model.Face
+	tx := s.db.WithContext(ctx).Model(&model.Face{}).Where("face_id = ?", faceID).Limit(1).Find(&face)
+	if tx.Error != nil {
+		return "", false, tx.Error
+	}
+	if tx.RowsAffected == 0 {
+		return "", false, nil
+	}
+
+	merged := make([]string, 0)
+	seen := make(map[string]struct{})
+	appendClean := func(raw string) {
+		for _, token := range strings.Fields(raw) {
+			if token == "" {
+				continue
+			}
+			if _, exists := seen[token]; exists {
+				continue
+			}
+			seen[token] = struct{}{}
+			merged = append(merged, token)
+		}
+	}
+
+	if face.Tags != nil {
+		appendClean(*face.Tags)
+	}
+	for _, tag := range newTags {
+		appendClean(tag)
+	}
+
+	updated := strings.Join(merged, " ")
+	if err := s.db.WithContext(ctx).Model(&model.Face{}).Where("face_id = ?", faceID).Update("tags", updated).Error; err != nil {
+		return "", false, err
+	}
+	return updated, true, nil
+}
+
+func (s *Store) ClearFaceTags(ctx context.Context, faceID string) (bool, error) {
+	tx := s.db.WithContext(ctx).Model(&model.Face{}).Where("face_id = ?", faceID).Update("tags", "")
+	if tx.Error != nil {
+		return false, tx.Error
+	}
+	return tx.RowsAffected > 0, nil
+}
+
+func (s *Store) SearchFacesByKeywords(ctx context.Context, keywords []string, limit int) ([]model.Face, error) {
+	if limit <= 0 {
+		return nil, nil
+	}
+	cleaned := make([]string, 0, len(keywords))
+	seen := make(map[string]struct{}, len(keywords))
+	for _, keyword := range keywords {
+		for _, field := range strings.Fields(keyword) {
+			token := strings.Map(func(r rune) rune {
+				switch r {
+				case '&', '|', '!', '(', ')', ':', '*', '\'', '\\', '<', '>':
+					return -1
+				default:
+					return r
+				}
+			}, field)
+			if token == "" {
+				continue
+			}
+			if _, exists := seen[token]; exists {
+				continue
+			}
+			seen[token] = struct{}{}
+			cleaned = append(cleaned, "'"+token+"':*")
+		}
+	}
+	if len(cleaned) == 0 {
+		return nil, nil
+	}
+
+	orQuery := strings.Join(cleaned, " | ")
+	const querySQL = `
+WITH q AS (
+	SELECT to_tsquery('pg_catalog.simple'::regconfig, ?) AS query
+)
+SELECT f.face_id, f.tags
+FROM face f, q
+WHERE to_tsvector('pg_catalog.simple'::regconfig, COALESCE(f.tags, '')) @@ q.query
+ORDER BY ts_rank(
+	to_tsvector('pg_catalog.simple'::regconfig, COALESCE(f.tags, '')),
+	q.query
+) DESC, f.face_id ASC
+LIMIT ?`
+
+	var faces []model.Face
+	if err := s.db.WithContext(ctx).Raw(querySQL, orQuery, limit).Scan(&faces).Error; err != nil {
+		return nil, err
+	}
+	return faces, nil
 }
 
 func (s *Store) MessagesSince(ctx context.Context, groupID string, start time.Time) ([]StoredMessage, error) {

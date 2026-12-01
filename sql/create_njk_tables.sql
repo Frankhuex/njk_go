@@ -6,6 +6,8 @@ BEGIN
     END IF;
 END $$;
 
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
 CREATE TABLE IF NOT EXISTS "user" (
     user_id VARCHAR(30) PRIMARY KEY,
     nickname VARCHAR(100) NOT NULL
@@ -107,16 +109,24 @@ CREATE INDEX IF NOT EXISTS idx_meme_phash
 
 -- Queries must use the same expression to use this index.
 CREATE INDEX IF NOT EXISTS idx_meme_keywords
-    ON meme USING GIN (to_tsvector('pg_catalog.simple'::regconfig,
+    ON meme USING GIN ((
         COALESCE(ocr_words, '') || ' ' ||
         COALESCE(emotion_words, '') || ' ' ||
         COALESCE(scene_words, '') || ' ' ||
         COALESCE(visual_words, '')
-    ));
+    ) gin_trgm_ops);
 
 CREATE TABLE IF NOT EXISTS face (
-    face_id VARCHAR(30) PRIMARY KEY
+    face_id VARCHAR(30) PRIMARY KEY,
+    tags TEXT NULL
 );
+
+ALTER TABLE face
+    ADD COLUMN IF NOT EXISTS tags TEXT NULL;
+
+-- Queries must use the same expression to use this index.
+CREATE INDEX IF NOT EXISTS idx_face_tags
+    ON face USING GIN (COALESCE(tags, '') gin_trgm_ops);
 
 CREATE TABLE IF NOT EXISTS emoji_like (
     id SERIAL PRIMARY KEY,

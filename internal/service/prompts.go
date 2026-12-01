@@ -24,6 +24,10 @@ const (
 	commandReport             commandKey = "report"
 	commandFace               commandKey = "face"
 	commandFaceID             commandKey = "face_id"
+	commandFaceIDTag          commandKey = "face_id_tag"
+	commandFaceIDAddTag       commandKey = "face_id_add_tag"
+	commandFaceIDDeleteTag    commandKey = "face_id_delete_tag"
+	commandSearchFace         commandKey = "search_face"
 	commandGetFaceID          commandKey = "get_face_id"
 	commandAllFace            commandKey = "all_face"
 	commandSendAllFace        commandKey = "send_all_face"
@@ -86,7 +90,10 @@ const (
 指令本身不保存，指令回答会保存。`
 	helpText3 = `3. face系列
 .face n：取前n条消息发出的face贴出
-.faceid x 或 .faceid x-y：将id闭区间的face同时发出与贴出
+.faceid x 或 .faceid x-y：将id闭区间的face同时发出与贴出（后加 tag 可同时展示标签）
+.faceid n add tag xxx yyy：给指定id的face追加空格分隔的标签
+.faceid n delete tag：清空指定id的face标签
+.searchface 关键词：按空格分隔的关键词检索face，同时发出与贴出
 .getfaceid n：提取前n条消息发出与被贴的face id
 .allface：所有face id`
 	helpText4 = `4. 文件工具
@@ -312,6 +319,22 @@ CQ码可以与正文组合在同一条消息中，仅在确实有助于表达时
 		{
 			Key:     commandFaceID,
 			Pattern: `^ *\.faceid *(\d+)(?:-(\d+))? *$`,
+		},
+		{
+			Key:     commandFaceIDTag,
+			Pattern: `(?i)^ *\.faceid *(\d+)(?: *- *(\d+))? *tag *$`,
+		},
+		{
+			Key:     commandFaceIDAddTag,
+			Pattern: `(?i)^ *\.faceid *(\d+) *add *tag *(.+?) *$`,
+		},
+		{
+			Key:     commandFaceIDDeleteTag,
+			Pattern: `(?i)^ *\.faceid *(\d+) *delete *tag *$`,
+		},
+		{
+			Key:     commandSearchFace,
+			Pattern: `(?i)^ *\.searchface *(.+?) *$`,
 		},
 		{
 			Key:     commandGetFaceID,

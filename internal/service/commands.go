@@ -82,6 +82,22 @@ func (s *Service) buildCommandHandler(key commandKey) commandHandler {
 		return func(ctx context.Context, cmdCtx CommandContext, match CommandMatch) (*OutboundAction, error) {
 			return s.handleFaceIDCommand(ctx, cmdCtx.GroupID, cmdCtx.MessageID, match)
 		}
+	case commandFaceIDTag:
+		return func(ctx context.Context, cmdCtx CommandContext, match CommandMatch) (*OutboundAction, error) {
+			return s.handleFaceIDTagCommand(ctx, cmdCtx.GroupID, cmdCtx.MessageID, match)
+		}
+	case commandFaceIDAddTag:
+		return func(ctx context.Context, cmdCtx CommandContext, match CommandMatch) (*OutboundAction, error) {
+			return s.handleFaceIDAddTagCommand(ctx, cmdCtx.GroupID, match)
+		}
+	case commandFaceIDDeleteTag:
+		return func(ctx context.Context, cmdCtx CommandContext, match CommandMatch) (*OutboundAction, error) {
+			return s.handleFaceIDDeleteTagCommand(ctx, cmdCtx.GroupID, match)
+		}
+	case commandSearchFace:
+		return func(ctx context.Context, cmdCtx CommandContext, match CommandMatch) (*OutboundAction, error) {
+			return s.handleSearchFaceCommand(ctx, cmdCtx.GroupID, cmdCtx.MessageID, match)
+		}
 	case commandGetFaceID:
 		return func(ctx context.Context, cmdCtx CommandContext, match CommandMatch) (*OutboundAction, error) {
 			return s.handleGetFaceIDCommand(ctx, cmdCtx.GroupID, match)
