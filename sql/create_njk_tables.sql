@@ -1,4 +1,4 @@
--- Only the eight backend tables are managed here. Existing unrelated tables are left untouched.
+-- Only the nine backend tables are managed here. Existing unrelated tables are left untouched.
 DO $$
 BEGIN
     IF current_database() <> 'njk' THEN
@@ -85,6 +85,34 @@ CREATE TABLE IF NOT EXISTS img_whitelist (
     id SERIAL PRIMARY KEY,
     image_hash VARCHAR(100) NOT NULL UNIQUE
 );
+
+-- One row per original meme file. Keywords are space-separated;
+-- all four NULL means recognition has not succeeded yet.
+CREATE TABLE IF NOT EXISTS meme (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    sha256 TEXT NOT NULL,
+    phash TEXT NOT NULL,
+    file_name TEXT NOT NULL,
+    ocr_words TEXT NULL,
+    emotion_words TEXT NULL,
+    scene_words TEXT NULL,
+    visual_words TEXT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_meme_sha256
+    ON meme (sha256);
+
+CREATE INDEX IF NOT EXISTS idx_meme_phash
+    ON meme (phash);
+
+-- Queries must use the same expression to use this index.
+CREATE INDEX IF NOT EXISTS idx_meme_keywords
+    ON meme USING GIN (to_tsvector('pg_catalog.simple'::regconfig,
+        COALESCE(ocr_words, '') || ' ' ||
+        COALESCE(emotion_words, '') || ' ' ||
+        COALESCE(scene_words, '') || ' ' ||
+        COALESCE(visual_words, '')
+    ));
 
 CREATE TABLE IF NOT EXISTS face (
     face_id VARCHAR(30) PRIMARY KEY

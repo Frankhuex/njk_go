@@ -37,7 +37,7 @@
 - `cmd/gen-gorm/main.go`
   - 读取配置
   - 连接数据库
-  - 仅为 `at_user`、`emoji_like`、`face`、`group`、`image`、`img_whitelist`、`message`、`user` 生成 `internal/dal/model` 与 `internal/dal/query`
+  - 仅为 `at_user`、`emoji_like`、`face`、`group`、`image`、`img_whitelist`、`meme`、`message`、`user` 生成 `internal/dal/model` 与 `internal/dal/query`
 
 ### 核心业务
 
@@ -452,7 +452,7 @@ NapCat 入站 JSON 的处理流程：
 
 ### 4. 数据库表范围
 
-建表脚本和 GORM 生成器仅管理上述 8 张表，不处理数据库中的其他表。
+建表脚本和 GORM 生成器仅管理上述 9 张表，不处理数据库中的其他表。
 
 ### 5. 图片 URL 与本地生成文件 URL 不是一回事
 
@@ -491,3 +491,10 @@ NapCat 入站 JSON 的处理流程：
 - 优先反映真实目录和真实调用链
 - 重点写“入口、职责、调用关系、坑点”
 - 对已不再存在的旧目录、旧脚本、旧命名要及时删除，不做兼容描述
+
+### 表情包资源表
+
+- `meme` 保存原文件 SHA-256、pHash、本地文件名及四类空格分隔关键词。
+- 四类关键词均为 NULL 表示尚未识别成功；识别成功但某类无关键词时写空字符串。
+- 关键词使用 `simple` 配置的 tsvector 表达式 GIN 索引，无独立检索列和触发器。
+- 建表脚本和 GORM 生成名单已包含该表；运行时收录、识别及旧白名单迁移尚未接入。

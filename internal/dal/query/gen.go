@@ -23,6 +23,7 @@ var (
 	Group        *group
 	Image        *image
 	ImgWhitelist *imgWhitelist
+	Meme         *meme
 	Message      *message
 	User         *user
 )
@@ -35,6 +36,7 @@ func SetDefault(db *gorm.DB, opts ...gen.DOOption) {
 	Group = &Q.Group
 	Image = &Q.Image
 	ImgWhitelist = &Q.ImgWhitelist
+	Meme = &Q.Meme
 	Message = &Q.Message
 	User = &Q.User
 }
@@ -48,6 +50,7 @@ func Use(db *gorm.DB, opts ...gen.DOOption) *Query {
 		Group:        newGroup(db, opts...),
 		Image:        newImage(db, opts...),
 		ImgWhitelist: newImgWhitelist(db, opts...),
+		Meme:         newMeme(db, opts...),
 		Message:      newMessage(db, opts...),
 		User:         newUser(db, opts...),
 	}
@@ -62,6 +65,7 @@ type Query struct {
 	Group        group
 	Image        image
 	ImgWhitelist imgWhitelist
+	Meme         meme
 	Message      message
 	User         user
 }
@@ -77,6 +81,7 @@ func (q *Query) clone(db *gorm.DB) *Query {
 		Group:        q.Group.clone(db),
 		Image:        q.Image.clone(db),
 		ImgWhitelist: q.ImgWhitelist.clone(db),
+		Meme:         q.Meme.clone(db),
 		Message:      q.Message.clone(db),
 		User:         q.User.clone(db),
 	}
@@ -99,6 +104,7 @@ func (q *Query) ReplaceDB(db *gorm.DB) *Query {
 		Group:        q.Group.replaceDB(db),
 		Image:        q.Image.replaceDB(db),
 		ImgWhitelist: q.ImgWhitelist.replaceDB(db),
+		Meme:         q.Meme.replaceDB(db),
 		Message:      q.Message.replaceDB(db),
 		User:         q.User.replaceDB(db),
 	}
@@ -111,6 +117,7 @@ type queryCtx struct {
 	Group        IGroupDo
 	Image        IImageDo
 	ImgWhitelist IImgWhitelistDo
+	Meme         IMemeDo
 	Message      IMessageDo
 	User         IUserDo
 }
@@ -123,6 +130,7 @@ func (q *Query) WithContext(ctx context.Context) *queryCtx {
 		Group:        q.Group.WithContext(ctx),
 		Image:        q.Image.WithContext(ctx),
 		ImgWhitelist: q.ImgWhitelist.WithContext(ctx),
+		Meme:         q.Meme.WithContext(ctx),
 		Message:      q.Message.WithContext(ctx),
 		User:         q.User.WithContext(ctx),
 	}
