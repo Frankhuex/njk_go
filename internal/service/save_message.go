@@ -104,14 +104,6 @@ func (s *Service) SaveIncomingMessageAndCheckImages(ctx context.Context, event *
 		}
 	}
 
-	s.rememberIncomingMessage(ctx, &memorySource{
-		GroupID:   groupID,
-		UserID:    senderID,
-		MessageID: messageID,
-		Content:   firstNonEmpty(event.RawMessage, messageText),
-		ActorName: firstNonEmpty(event.Sender.Card, event.Sender.Nickname, senderID),
-	})
-
 	duplicates := []DuplicateImage{}
 	for _, url := range imageURLs {
 		duplicate, err := s.SaveAndCheckDuplicate(ctx, groupID, url, messageID)
@@ -166,13 +158,5 @@ func (s *Service) saveSelfMessage(ctx context.Context, pending *pendingMessage, 
 		return err
 	}
 	log.Printf("【bot回复入库成功】group=%s message=%s should_save=%t content=%q", groupID, messageID, pending.ShouldSave, text)
-	s.rememberBotReply(ctx, &memorySource{
-		GroupID:    groupID,
-		UserID:     botUserID,
-		MessageID:  messageID,
-		Content:    text,
-		ActorName:  s.cfg.BotNickname,
-		IsBotReply: true,
-	})
 	return nil
 }

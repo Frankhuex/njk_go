@@ -22,8 +22,6 @@
   - 业务编排核心
 - `cmd/server/`
   - 在线服务入口
-- `cmd/memory-factory/`
-  - 离线记忆生产入口
 - `cmd/gen-gorm/`
   - gorm/gen 代码生成入口
 - `internal/handler/napcat/`
@@ -31,7 +29,7 @@
 - `internal/client/pgstore/`
   - PostgreSQL `Store`
 - `internal/client/ai/`
-  - 聊天与 embedding AI client
+  - 文本和多模态聊天 AI client
 - `internal/client/imagegen/`
   - SiliconFlow 生图 client
 - `internal/client/bbh/`
@@ -67,9 +65,6 @@
   - `API_KEY`
   - `BASE_URL`
   - `MODEL_NAME`
-  - `EMBED_API_KEY`
-  - `EMBED_BASE_URL`
-  - `EMBED_MODEL_NAME`
   - `IMAGE_GEN_API_KEY`
   - `IMAGE_GEN_BASE_URL`
   - `IMAGE_GEN_MODEL_NAME`
@@ -97,36 +92,6 @@ sh run.sh
 ```bash
 go run ./cmd/server
 ```
-
-默认运行在线服务；如需切到离线记忆生产：
-
-```bash
-sh run.sh --memory
-```
-
-## 离线记忆生产
-
-### 启动方式
-
-```bash
-sh run.sh --memory
-```
-
-脚本会执行：
-
-```bash
-go run ./cmd/memory-factory
-```
-
-### 当前行为
-
-- 首次运行默认从每群最早消息开始
-- 之后默认按最新游标做增量续跑
-- 本次运行上界固定为启动时刻
-- 每群一个 goroutine
-- 每分钟每群处理最多 100 条消息
-- 运行状态保存在 `runtime/memory-backfill/state.json`
-- 归档历史保存在 `runtime/memory-backfill/history/`
 
 ## 当前主要命令
 
@@ -178,9 +143,7 @@ go run ./cmd/memory-factory
     - 全部图片
     - 最新一张图片
     - 纯文本
-- 记忆相关
-  - `embedClient` 负责 embedding
-  - `freeAIClient` 负责记忆分拣与相关轻量模型调用
+- BBH AI 使用 `freeAIClient`。
 - 生图
   - `.生图 n` 使用 SiliconFlow 图片生成接口
   - 从最近 `n` 条消息中提取全部可用文本
@@ -265,12 +228,6 @@ go test ./...
 
 ```bash
 sh run.sh
-```
-
-如需离线补生产旧记忆，可单独执行：
-
-```bash
-sh run.sh --memory
 ```
 
 ## 当前启动链路

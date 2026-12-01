@@ -27,15 +27,13 @@ func main() {
 		Mode:          gen.WithDefaultQuery | gen.WithQueryInterface,
 		FieldNullable: true,
 	})
-	g.WithImportPkgPath("github.com/pgvector/pgvector-go")
-	g.WithDataTypeMap(map[string]func(columnType gorm.ColumnType) string{
-		"USER-DEFINED": func(columnType gorm.ColumnType) string {
-			return "pgvector.Vector"
-		},
-	})
 	g.UseDB(db)
-	g.ApplyBasic(g.GenerateAllTable(
-		gen.FieldType("embedding", "pgvector.Vector"),
-	)...)
+	// Only generate the tables used by the backend, regardless of other tables in the database.
+	for _, table := range []string{
+		"at_user", "emoji_like", "face", "group",
+		"image", "img_whitelist", "message", "user",
+	} {
+		g.ApplyBasic(g.GenerateModel(table))
+	}
 	g.Execute()
 }

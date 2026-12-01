@@ -11,7 +11,7 @@ import (
 )
 
 func TestJSONOutputSendsExactPlainText(t *testing.T) {
-	svc := service.NewService(config.Config{}, nil, nil, nil, nil, nil, nil)
+	svc := service.NewService(config.Config{}, nil, nil, nil, nil, nil)
 	h := NewHandler(svc)
 	writer := &sendRecorder{}
 	message := `[{"type":"text","data":{"text":"line\n[CQ:face,id=500]"}}]`

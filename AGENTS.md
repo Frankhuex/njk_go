@@ -34,15 +34,10 @@
   - 初始化 `pgstore.Store`
   - 构造 `service.Service`
   - 启动 WebSocket 服务
-- `cmd/memory-factory/main.go`
-  - 读取配置
-  - 初始化 `pgstore.Store`
-  - 构造 `service.Service`
-  - 执行离线记忆生产任务
 - `cmd/gen-gorm/main.go`
   - 读取配置
   - 连接数据库
-  - 生成 `internal/dal/model` 与 `internal/dal/query`
+  - 仅为 `at_user`、`emoji_like`、`face`、`group`、`image`、`img_whitelist`、`message`、`user` 生成 `internal/dal/model` 与 `internal/dal/query`
 
 ### 核心业务
 
@@ -74,7 +69,7 @@
 
 - `internal/client/ai/`
   - OpenAI-compatible chat completions client
-  - 同时承载普通文本 completions、multimodal completions 与 embeddings
+  - 同时承载普通文本 completions、multimodal completions
 - `internal/client/imagegen/`
   - SiliconFlow 图片生成 client
 - `internal/client/bbh/`
@@ -204,9 +199,6 @@ NapCat 入站 JSON 的处理流程：
   - `image.go`
 - 业务辅助
   - `ai_fallback.go`
-  - `memory.go`
-  - `memory_factory.go`
-  - `memory_queue.go`
   - `outbound.go`
   - `report.go`
 - 装配
@@ -326,9 +318,6 @@ NapCat 入站 JSON 的处理流程：
 - `API_KEY`
 - `BASE_URL`
 - `MODEL_NAME`
-- `EMBED_API_KEY`
-- `EMBED_BASE_URL`
-- `EMBED_MODEL_NAME`
 - `IMAGE_GEN_API_KEY`
 - `IMAGE_GEN_BASE_URL`
 - `IMAGE_GEN_MODEL_NAME`
@@ -370,7 +359,6 @@ NapCat 入站 JSON 的处理流程：
 
 - 当前启动脚本是 `run.sh`
 - 不是 `run_ws_server.sh`
-- 离线记忆生产通过 `sh run.sh --memory` 启动
 
 ## 常见改动导航
 
@@ -461,9 +449,9 @@ NapCat 入站 JSON 的处理流程：
 
 `CompleteActionResult` 当前更偏向处理 `send_group_msg` 的成功回执，不要拿它套所有 NapCat action。
 
-### 4. topic/word 相关表不是当前主业务热点
+### 4. 数据库表范围
 
-当前报告输出已经不展示“热门话题/高频词汇”。
+建表脚本和 GORM 生成器仅管理上述 8 张表，不处理数据库中的其他表。
 
 ### 5. 图片 URL 与本地生成文件 URL 不是一回事
 

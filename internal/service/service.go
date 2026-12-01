@@ -22,16 +22,10 @@ type AICompleter interface {
 	CompleteMultimodal(ctx context.Context, systemPrompt string, text string, imageURLs []string, temperature *float64) (string, error)
 }
 
-type Embedder interface {
-	Embed(ctx context.Context, input string) ([]float32, error)
-	EmbedBatch(ctx context.Context, inputs []string) ([][]float32, error)
-}
-
 type Service struct {
 	cfg            config.Config
 	store          *pgstore.Store
 	aiClient       AICompleter
-	embedClient    Embedder
 	freeAIClient   AICompleter
 	imageGenClient *imagegen.Client
 	bbhClient      *bbh.BBHClient
@@ -40,12 +34,11 @@ type Service struct {
 	commands       []compiledCommand
 	commandMap     map[commandKey]compiledCommand
 	pending        *pendingQueue
-	memoryPending  *pendingMemoryQueue
 	lastAIMu       sync.Mutex
 	lastAI         map[string]time.Time
 }
 
-func NewService(cfg config.Config, store *pgstore.Store, aiClient AICompleter, embedClient Embedder, freeAIClient AICompleter, imageGenClient *imagegen.Client, bbhClient *bbh.BBHClient) *Service {
+func NewService(cfg config.Config, store *pgstore.Store, aiClient AICompleter, freeAIClient AICompleter, imageGenClient *imagegen.Client, bbhClient *bbh.BBHClient) *Service {
 	defs := commandDefs(cfg.BotUserID)
 	commands := make([]compiledCommand, 0, len(defs))
 	commandMap := make(map[commandKey]compiledCommand, len(defs))
@@ -53,14 +46,12 @@ func NewService(cfg config.Config, store *pgstore.Store, aiClient AICompleter, e
 		cfg:            cfg,
 		store:          store,
 		aiClient:       aiClient,
-		embedClient:    embedClient,
 		freeAIClient:   freeAIClient,
 		imageGenClient: imageGenClient,
 		bbhClient:      bbhClient,
 		httpClient:     httpclient.NewClient(15 * time.Second),
 		imageStore:     imagestore.NewClient(".", cfg.MyURL),
 		pending:        &pendingQueue{},
-		memoryPending:  newPendingMemoryQueue(memoryBatchSize, memoryBatchMaxIdle),
 		lastAI:         map[string]time.Time{},
 	}
 	for _, def := range defs {
@@ -80,9 +71,6 @@ func NewService(cfg config.Config, store *pgstore.Store, aiClient AICompleter, e
 	}
 	service.commands = commands
 	service.commandMap = commandMap
-	if memoryEnabled && service.store != nil && service.embedClient != nil {
-		go service.runMemoryBatchLoop()
-	}
 	return service
 }
 

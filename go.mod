@@ -4,7 +4,6 @@ go 1.27
 
 require (
 	github.com/corona10/goimagehash v1.1.0
-	github.com/pgvector/pgvector-go v0.4.0
 	golang.org/x/image v0.43.0
 	gorm.io/driver/postgres v1.6.0
 	gorm.io/gen v0.3.27

@@ -32,9 +32,9 @@ func TestHandleNoticeSendsGroupMessage(t *testing.T) {
 	}
 
 	botService := service.NewService(config.Config{
-		BotUserID:       "1558109748",
-		BotNickname:     "你居垦",
-	}, nil, nil, nil, nil, nil, nil)
+		BotUserID:   "1558109748",
+		BotNickname: "你居垦",
+	}, nil, nil, nil, nil, nil)
 	handler := napcathandler.NewHandler(botService)
 	event := &napcat.NoticeEvent{
 		SelfID:   "1558109748",
@@ -81,9 +81,9 @@ func TestHandleNoticeIgnoresOtherTarget(t *testing.T) {
 	}
 
 	botService := service.NewService(config.Config{
-		BotUserID:       "1558109748",
-		BotNickname:     "你居垦",
-	}, nil, nil, nil, nil, nil, nil)
+		BotUserID:   "1558109748",
+		BotNickname: "你居垦",
+	}, nil, nil, nil, nil, nil)
 	handler := napcathandler.NewHandler(botService)
 	event := &napcat.NoticeEvent{
 		SelfID:   "1558109748",

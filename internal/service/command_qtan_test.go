@@ -15,7 +15,7 @@ func TestMatchCommandSupportsQTan(t *testing.T) {
 	service := NewService(config.Config{
 		BotUserID:   "1558109748",
 		BotNickname: "你居垦",
-	}, nil, nil, nil, nil, nil, nil)
+	}, nil, nil, nil, nil, nil)
 
 	valid := []struct {
 		input     string
@@ -75,7 +75,7 @@ func TestQTanParseOptionsRanges(t *testing.T) {
 	service := NewService(config.Config{
 		BotUserID:   "1558109748",
 		BotNickname: "你居垦",
-	}, nil, nil, nil, nil, nil, nil)
+	}, nil, nil, nil, nil, nil)
 
 	for _, input := range []string{".qtan 5 scale1", ".qtan 5 scale11", ".qtan 5 bpm9", ".qtan 5 bpm1001"} {
 		match := service.MatchCommand(input)

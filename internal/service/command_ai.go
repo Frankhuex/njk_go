@@ -50,8 +50,6 @@ func (s *Service) handleAICommand(ctx context.Context, cmdCtx CommandContext, ma
 	}
 	formattedHistory := formatStoredMessagesWithImages(history)
 	historyPrompt := strings.Join(formattedHistory, "\n")
-	queryText := strings.Join(formattedHistory, "\n")
-	historyPrompt = s.enrichPromptWithMemory(ctx, cmdCtx.GroupID, cmdCtx.SenderID, queryText, historyPrompt)
 	_, imageURLs := buildMultimodalPrompt(history)
 	result, err := s.completeCommand(ctx, cmdCtx.GroupID, match.Command, historyPrompt, imageURLs, nil)
 	if err != nil {
@@ -78,8 +76,6 @@ func (s *Service) handleAICCommand(ctx context.Context, cmdCtx CommandContext) (
 		return nil, err
 	}
 	historyPrompt := strings.Join(formatStoredMessages(history), "\n")
-	queryText := strings.Join(formatStoredMessages(history), "\n")
-	historyPrompt = s.enrichPromptWithMemory(ctx, cmdCtx.GroupID, cmdCtx.SenderID, queryText, historyPrompt)
 	imageURLs, err := s.messageImagesSince(ctx, cmdCtx.GroupID, start)
 	if err != nil {
 		return nil, err
@@ -117,11 +113,6 @@ func (s *Service) GenerateNJKReply(ctx context.Context, cmdCtx CommandContext) (
 	}
 	formattedHistory := formatStoredMessagesWithImages(history)
 	historyPrompt := strings.Join(formattedHistory, "\n")
-	queryText := strings.TrimSpace(cmdCtx.RawMessage)
-	if queryText == "" {
-		queryText = strings.Join(formattedHistory, "\n")
-	}
-	historyPrompt = s.enrichPromptWithMemory(ctx, cmdCtx.GroupID, cmdCtx.SenderID, queryText, historyPrompt)
 	_, imageURLs := buildMultimodalPrompt(history)
 	for i := 0; i < 5; i++ {
 		temperature := 0.8 + urand.Float64()*0.1

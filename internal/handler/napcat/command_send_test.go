@@ -30,7 +30,7 @@ func TestSendCommandSendsOneStringWithoutStorage(t *testing.T) {
 	} {
 		t.Run(tc.input, func(t *testing.T) {
 			// An uninitialized store makes any accidental database access fail.
-			svc := service.NewService(config.Config{BotUserID: "123"}, &pgstore.Store{}, nil, nil, nil, nil, nil)
+			svc := service.NewService(config.Config{BotUserID: "123"}, &pgstore.Store{}, nil, nil, nil, nil)
 			h := NewHandler(svc)
 			writer := &sendRecorder{}
 			event := &napcat.GroupMessageEvent{
@@ -65,7 +65,7 @@ func TestSendCommandSendsOneStringWithoutStorage(t *testing.T) {
 }
 
 func TestSendCommandRequiresSpaceAndBody(t *testing.T) {
-	svc := service.NewService(config.Config{BotUserID: "123"}, nil, nil, nil, nil, nil, nil)
+	svc := service.NewService(config.Config{BotUserID: "123"}, nil, nil, nil, nil, nil)
 	for _, input := range []string{".send", ".send ", ".send正文", ".send\t正文", ".send\n正文"} {
 		if match := svc.MatchCommand(input); match != nil {
 			t.Errorf("unexpected match for %q: %s", input, match.Key())
@@ -77,7 +77,7 @@ func TestSendCommandRequiresSpaceAndBody(t *testing.T) {
 }
 
 func TestSendJSONCommandSendsUnescapedSegmentWithoutStorage(t *testing.T) {
-	svc := service.NewService(config.Config{BotUserID: "123"}, &pgstore.Store{}, nil, nil, nil, nil, nil)
+	svc := service.NewService(config.Config{BotUserID: "123"}, &pgstore.Store{}, nil, nil, nil, nil)
 	h := NewHandler(svc)
 	writer := &sendRecorder{}
 	event := &napcat.GroupMessageEvent{
@@ -132,7 +132,7 @@ func TestSendJSONCommandSendsUnescapedSegmentWithoutStorage(t *testing.T) {
 }
 
 func TestSendJSONCommandRejectsInvalidJSON(t *testing.T) {
-	svc := service.NewService(config.Config{BotUserID: "123"}, &pgstore.Store{}, nil, nil, nil, nil, nil)
+	svc := service.NewService(config.Config{BotUserID: "123"}, &pgstore.Store{}, nil, nil, nil, nil)
 	h := NewHandler(svc)
 	for _, input := range []string{
 		`.sendjson {"type":"face","data":{"id":"500"}`,

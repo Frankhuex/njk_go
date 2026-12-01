@@ -252,7 +252,7 @@ Authorization: Bearer <token>
 
 原因：
 
-- 图片生成与聊天 completions / embeddings 不是同一种协议
+- 图片生成与聊天 completions 不是同一种协议
 - 放在单独 client 中边界更清楚
 
 ### 6.1 建议配置项
@@ -451,7 +451,7 @@ Authorization: Bearer <token>
 原因：
 
 - 生图结果属于工具输出
-- 与普通文本聊天不同，不急着纳入记忆或最近消息主链
+- 与普通文本聊天不同，不急着纳入最近消息主链
 
 如果后续希望保留这类图像生成结果，再单独讨论是否保存。
 
@@ -579,7 +579,6 @@ Authorization: Bearer <token>
 - `internal/service/prompts.go`
 - `internal/service/commands.go`
 - `cmd/server/main.go`
-- `cmd/memory-factory/main.go`（如果希望 memory factory 也统一装配）
 - `README.md`
 - `AGENTS.md`
 

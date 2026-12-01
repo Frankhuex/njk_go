@@ -19,9 +19,6 @@ type Config struct {
 	APIKey            string
 	BaseURL           string
 	ModelName         string
-	EmbedAPIKey       string
-	EmbedBaseURL      string
-	EmbedModelName    string
 	FreeModelAPIKey   string
 	FreeModelBaseURL  string
 	FreeModelName     string
@@ -58,9 +55,6 @@ func Load() (Config, error) {
 		APIKey:            value("API_KEY", values, ""),
 		BaseURL:           strings.TrimRight(value("BASE_URL", values, ""), "/"),
 		ModelName:         value("MODEL_NAME", values, ""),
-		EmbedAPIKey:       value("EMBED_API_KEY", values, ""),
-		EmbedBaseURL:      strings.TrimRight(value("EMBED_BASE_URL", values, ""), "/"),
-		EmbedModelName:    value("EMBED_MODEL_NAME", values, ""),
 		FreeModelAPIKey:   value("FREE_MODEL_API_KEY", values, ""),
 		FreeModelBaseURL:  strings.TrimRight(value("FREE_MODEL_BASE_URL", values, ""), "/"),
 		FreeModelName:     value("FREE_MODEL_NAME", values, ""),

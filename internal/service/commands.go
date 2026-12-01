@@ -164,7 +164,7 @@ type compiledCommand struct {
 	Handler            commandHandler
 }
 
-// userPrompt renders after memory enrichment and before multimodal fallback,
+// userPrompt renders before multimodal fallback,
 // so every retry receives the same layout. Replacement never interprets context.
 func (c compiledCommand) userPrompt(context string) string {
 	if c.UserPromptTemplate == "" {
