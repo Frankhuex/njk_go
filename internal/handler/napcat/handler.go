@@ -138,7 +138,7 @@ func (h *Handler) executeActions(ctx context.Context, conn outboundWriter, clien
 			if segmentType == "" {
 				segmentType = napcat.SegmentTypeImage
 			}
-			if err := h.multiSendGroupImages(ctx, conn, action.GroupID, action.ImageURLs, segmentType); err != nil {
+			if err := h.multiSendGroupImages(ctx, conn, action, segmentType); err != nil {
 				log.Printf("【发送图片响应失败】%s - %v", clientAddr, err)
 			}
 		}

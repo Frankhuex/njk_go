@@ -2,13 +2,13 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"strconv"
 	"strings"
 	"time"
 
 	"njk_go/internal/client/pgstore"
-	"njk_go/internal/napcat"
 	"njk_go/internal/util/urand"
 	"njk_go/internal/util/utext"
 	"njk_go/internal/util/utime"
@@ -138,8 +138,13 @@ func (s *Service) GenerateNJKReply(ctx context.Context, cmdCtx CommandContext) (
 		return s.generateNJKTextReply(ctx, cmdCtx.GroupID, history, "")
 
 	case njkGateActionMeme:
-		if imageURL, ok := s.pickMemeImageURLWithRandomFallback(ctx, cmdCtx.GroupID, memeKeywords); ok {
-			return &OutboundAction{GroupID: cmdCtx.GroupID, ImageURLs: []string{imageURL}}, nil
+		if imageURL, phash, ok := s.pickMemeWithRandomFallback(ctx, cmdCtx.GroupID, memeKeywords); ok {
+			return &OutboundAction{
+				GroupID:      cmdCtx.GroupID,
+				ImageURLs:    []string{imageURL},
+				ImagePHashes: []string{phash},
+				ShouldSave:   true,
+			}, nil
 		}
 		log.Printf("【NJK表情包无可用图片】group=%s keywords=%v", cmdCtx.GroupID, memeKeywords)
 		return nil, nil
@@ -147,8 +152,9 @@ func (s *Service) GenerateNJKReply(ctx context.Context, cmdCtx CommandContext) (
 	case njkGateActionSendFace:
 		if faceID, ok := s.pickFaceIDWithRandomFallback(ctx, cmdCtx.GroupID, memeKeywords); ok {
 			return &OutboundAction{
-				GroupID:  cmdCtx.GroupID,
-				Segments: []napcat.MessageSegment{napcat.NewFaceSegment(napcat.ID(faceID))},
+				GroupID:    cmdCtx.GroupID,
+				Message:    fmt.Sprintf("[CQ:face,id=%s]", faceID),
+				ShouldSave: true,
 			}, nil
 		}
 		log.Printf("【NJK系统表情无可用face】group=%s keywords=%v", cmdCtx.GroupID, memeKeywords)
@@ -159,8 +165,9 @@ func (s *Service) GenerateNJKReply(ctx context.Context, cmdCtx CommandContext) (
 			if cmdCtx.MessageID == "" {
 				log.Printf("【NJK贴表情缺少message_id，改发face】group=%s face_id=%s", cmdCtx.GroupID, faceID)
 				return &OutboundAction{
-					GroupID:  cmdCtx.GroupID,
-					Segments: []napcat.MessageSegment{napcat.NewFaceSegment(napcat.ID(faceID))},
+					GroupID:    cmdCtx.GroupID,
+					Message:    fmt.Sprintf("[CQ:face,id=%s]", faceID),
+					ShouldSave: true,
 				}, nil
 			}
 			return &OutboundAction{
