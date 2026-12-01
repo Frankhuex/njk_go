@@ -200,6 +200,7 @@ NapCat 入站 JSON 的处理流程：
 - 业务辅助
   - `ai_fallback.go`
   - `outbound.go`
+  - `pending.go`
   - `report.go`
 - 装配
   - `service.go`
@@ -447,7 +448,7 @@ NapCat 入站 JSON 的处理流程：
 
 ### 3. action 回执并不统一
 
-`CompleteActionResult` 当前更偏向处理 `send_group_msg` 的成功回执，不要拿它套所有 NapCat action。
+所有出站 API 请求携带唯一字符串 `echo`。需要保存的文本发送请求会在写入 WebSocket 前登记，回执按 `echo` 和连接标识精确匹配；成功且包含消息 ID 后入库，失败或异常回执结束该次等待。待处理记录在 60 秒超时、发送失败或连接关闭后清理，其他请求不占位。
 
 ### 4. 数据库表范围
 

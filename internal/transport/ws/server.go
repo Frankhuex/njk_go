@@ -3,6 +3,7 @@ package ws
 import (
 	"bufio"
 	"context"
+	"crypto/rand"
 	"crypto/sha1"
 	"encoding/base64"
 	"encoding/binary"
@@ -88,7 +89,7 @@ func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 		conn:   conn,
 		reader: rw.Reader,
 	}
-	connCtx, cancel := context.WithCancel(context.Background())
+	connCtx, cancel := context.WithCancel(service.WithConnectionID(context.Background(), rand.Text()))
 
 	defer func() {
 		cancel()
@@ -119,7 +120,7 @@ func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 			go s.handler.HandleGroupMessage(connCtx, wsConn, clientAddr, parsed.GroupMessage)
 		case napcat.EventKindActionResponse:
 			if parsed.Action != nil {
-				log.Printf("【收到回执】%s - status=%s retcode=%d", clientAddr, parsed.Action.Status, parsed.Action.Retcode)
+				log.Printf("【收到回执】%s - echo=%s status=%s retcode=%d", clientAddr, parsed.Action.Echo, parsed.Action.Status, parsed.Action.Retcode)
 				go s.handler.HandleActionResponse(connCtx, parsed.Action)
 			}
 		default:

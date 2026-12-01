@@ -111,12 +111,8 @@ func (h *Handler) HandleActionResponse(ctx context.Context, action *napcat.Actio
 	if h == nil || h.service == nil || action == nil {
 		return
 	}
-	var data napcat.SendMsgResponseData
-	if err := json.Unmarshal(action.Data, &data); err != nil {
-		return
-	}
-	if err := h.service.CompleteActionResult(ctx, action.Status, action.Retcode, data.MessageID.String()); err != nil {
-		log.Printf("【处理回执失败】message_id=%s err=%v", data.MessageID, err)
+	if err := h.service.CompleteActionResult(ctx, action); err != nil {
+		log.Printf("【处理回执失败】echo=%s err=%v", action.Echo, err)
 	}
 }
 
@@ -164,7 +160,7 @@ func (h *Handler) sendGroupText(ctx context.Context, conn outboundWriter, action
 		Action: "send_group_msg",
 		Params: napcat.SendGroupMsgParams{
 			GroupID: napcat.ID(action.GroupID),
-			// The version marker is transport-only; RecordPending keeps the original text.
+			// Store the normalized text associated with this request echo.
 			Message: napcat.NewTextMessage(message),
 		},
 	}
@@ -172,14 +168,17 @@ func (h *Handler) sendGroupText(ctx context.Context, conn outboundWriter, action
 		autoEscape := true
 		req.Params.AutoEscape = &autoEscape
 	}
+	echo := h.service.RegisterPending(ctx, action.GroupID, message, time.Now(), action.ShouldSave)
+	req.Echo = echo
 	data, err := json.Marshal(req)
 	if err != nil {
+		h.service.CancelPending(ctx, echo)
 		return err
 	}
 	if err := conn.WriteText(data); err != nil {
+		h.service.CancelPending(ctx, echo)
 		return err
 	}
-	h.service.RecordPending(action.GroupID, message, time.Now(), action.ShouldSave)
-	log.Printf("【发送群消息】group=%s should_save=%t message=%s", action.GroupID, action.ShouldSave, message)
+	log.Printf("【发送群消息】echo=%s group=%s should_save=%t message=%s", echo, action.GroupID, action.ShouldSave, message)
 	return nil
 }

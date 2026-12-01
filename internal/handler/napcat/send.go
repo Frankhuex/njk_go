@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"log"
 	"strings"
-	"time"
 
 	napcatproto "njk_go/internal/napcat"
+	"njk_go/internal/service"
 	"njk_go/internal/util/uimage"
 	"njk_go/internal/util/urand"
 )
@@ -40,6 +40,7 @@ func (h *Handler) multiSendGroupImages(ctx context.Context, conn outboundWriter,
 			Message: napcatproto.NewSegmentMessage(segments...),
 		},
 	}
+	req.Echo = service.NewActionEcho()
 	data, err := json.Marshal(req)
 	if err != nil {
 		return err
@@ -47,8 +48,7 @@ func (h *Handler) multiSendGroupImages(ctx context.Context, conn outboundWriter,
 	if err := conn.WriteText(data); err != nil {
 		return err
 	}
-	h.service.RecordPending(groupID, "", time.Now(), false)
-	log.Printf("【发送群图片】group=%s should_save=%t img_url=%s", groupID, false, strings.Join(sentURLs, ","))
+	log.Printf("【发送群图片】echo=%s group=%s should_save=%t img_url=%s", req.Echo, groupID, false, strings.Join(sentURLs, ","))
 	return nil
 }
 
@@ -63,6 +63,7 @@ func (h *Handler) multiSendSegments(ctx context.Context, conn outboundWriter, gr
 			Message: napcatproto.NewSegmentMessage(segments...),
 		},
 	}
+	req.Echo = service.NewActionEcho()
 	data, err := json.Marshal(req)
 	if err != nil {
 		return err
@@ -70,8 +71,7 @@ func (h *Handler) multiSendSegments(ctx context.Context, conn outboundWriter, gr
 	if err := conn.WriteText(data); err != nil {
 		return err
 	}
-	h.service.RecordPending(groupID, "", time.Now(), false)
-	log.Printf("【发送群消息段】group=%s should_save=%t segment_count=%d", groupID, false, len(segments))
+	log.Printf("【发送群消息段】echo=%s group=%s should_save=%t segment_count=%d", req.Echo, groupID, false, len(segments))
 	return nil
 }
 
@@ -89,6 +89,7 @@ func (h *Handler) sendGroupRawSegments(conn outboundWriter, groupID string, segm
 			Message: segments,
 		},
 	}
+	req.Echo = service.NewActionEcho()
 	data, err := json.Marshal(req)
 	if err != nil {
 		return err
@@ -96,8 +97,7 @@ func (h *Handler) sendGroupRawSegments(conn outboundWriter, groupID string, segm
 	if err := conn.WriteText(data); err != nil {
 		return err
 	}
-	h.service.RecordPending(groupID, "", time.Now(), false)
-	log.Printf("【发送JSON消息段】group=%s should_save=false segment_count=%d", groupID, len(segments))
+	log.Printf("【发送JSON消息段】echo=%s group=%s should_save=false segment_count=%d", req.Echo, groupID, len(segments))
 	return nil
 }
 
@@ -113,6 +113,7 @@ func (h *Handler) setMsgEmojiLike(ctx context.Context, conn outboundWriter, mess
 			EmojiID:   emojiID,
 		},
 	}
+	req.Echo = service.NewActionEcho()
 	data, err := json.Marshal(req)
 	if err != nil {
 		return err
@@ -120,7 +121,7 @@ func (h *Handler) setMsgEmojiLike(ctx context.Context, conn outboundWriter, mess
 	if err := conn.WriteText(data); err != nil {
 		return err
 	}
-	log.Printf("【发送表情回复】message_id=%s emoji_id=%s", messageID, emojiID)
+	log.Printf("【发送表情回复】echo=%s message_id=%s emoji_id=%s", req.Echo, messageID, emojiID)
 	return nil
 }
 

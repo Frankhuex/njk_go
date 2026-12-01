@@ -247,3 +247,7 @@ sh run.sh
 - 当前图片下载能力由 `internal/client/http/http.go` 提供
 - 当前图片生成能力由 `internal/client/imagegen/siliconflow.go` 提供
 - 当前通用纯函数优先沉淀到 `internal/util/u*`
+
+## 发送回执匹配
+
+出站 API 请求携带唯一字符串 `echo`。需要保存的文本消息在发送前登记待处理记录，成功回执按 `echo` 和 WebSocket 连接标识匹配后，使用真实消息 ID 入库。失败、异常回执和发送失败会清理对应记录；未收到回执的记录在 60 秒后清理，连接关闭也会清理该连接的记录。图片、文件和其他不入库请求不占用待处理表。

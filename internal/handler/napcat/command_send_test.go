@@ -57,9 +57,7 @@ func TestSendCommandSendsOneStringWithoutStorage(t *testing.T) {
 			if req.Action != "send_group_msg" || req.Params.GroupID != "456" || req.Params.Message != tc.want {
 				t.Fatalf("unexpected request: %s", writer.payloads[0])
 			}
-			if err := svc.CompleteActionResult(context.Background(), "ok", 0, "101"); err != nil {
-				t.Fatal(err)
-			}
+			h.HandleActionResponse(context.Background(), &napcat.ActionEnvelope{Status: "ok", Data: json.RawMessage(`{"message_id":101}`)})
 		})
 	}
 }
@@ -126,9 +124,7 @@ func TestSendJSONCommandSendsUnescapedSegmentWithoutStorage(t *testing.T) {
 	if data.ID != "500" || data.Label != "[月] & 星" || data.Raw.FaceIndex != 500 || data.Raw.FaceText != "/秋秋赏月" || data.Raw.FaceType != 2 {
 		t.Fatalf("unexpected segment data: %+v", data)
 	}
-	if err := svc.CompleteActionResult(context.Background(), "ok", 0, "101"); err != nil {
-		t.Fatal(err)
-	}
+	h.HandleActionResponse(context.Background(), &napcat.ActionEnvelope{Status: "ok", Data: json.RawMessage(`{"message_id":101}`)})
 }
 
 func TestSendJSONCommandRejectsInvalidJSON(t *testing.T) {

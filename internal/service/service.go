@@ -33,7 +33,7 @@ type Service struct {
 	imageStore     *imagestore.ImageStoreClient
 	commands       []compiledCommand
 	commandMap     map[commandKey]compiledCommand
-	pending        *pendingQueue
+	pending        *pendingRequests
 	lastAIMu       sync.Mutex
 	lastAI         map[string]time.Time
 }
@@ -51,7 +51,7 @@ func NewService(cfg config.Config, store *pgstore.Store, aiClient AICompleter, f
 		bbhClient:      bbhClient,
 		httpClient:     httpclient.NewClient(15 * time.Second),
 		imageStore:     imagestore.NewClient(".", cfg.MyURL),
-		pending:        &pendingQueue{},
+		pending:        &pendingRequests{items: make(map[string]*pendingRequest)},
 		lastAI:         map[string]time.Time{},
 	}
 	for _, def := range defs {
@@ -85,17 +85,4 @@ func (s *Service) MentionsBot(message napcat.MessagePayload) bool {
 
 func (s *Service) ShouldRandomReply() bool {
 	return urand.Float64() < 0.08
-}
-
-func (s *Service) CompleteActionResult(ctx context.Context, status string, retcode int, messageID string) error {
-	if status != "ok" || retcode != 0 || messageID == "" {
-		return nil
-	}
-
-	pending := s.pending.Pop()
-	if pending == nil || !pending.ShouldSave {
-		return nil
-	}
-
-	return s.saveSelfMessage(ctx, pending, messageID)
 }
