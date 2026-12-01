@@ -93,3 +93,35 @@ func TestReadImageReturnsErrorWhenMyURLMissing(t *testing.T) {
 		t.Fatal("expected missing MY_URL to return error")
 	}
 }
+
+func TestSaveRawAndReadBytes(t *testing.T) {
+	client := NewClient(t.TempDir(), "https://example.com")
+	raw := []byte("GIF89a-test-payload")
+
+	if err := client.SaveRaw(raw, "meme_0123456789abcdef.gif"); err != nil {
+		t.Fatalf("SaveRaw returned error: %v", err)
+	}
+
+	got, err := client.ReadBytes("meme_0123456789abcdef.gif")
+	if err != nil {
+		t.Fatalf("ReadBytes returned error: %v", err)
+	}
+	if string(got) != string(raw) {
+		t.Fatalf("ReadBytes = %q, want %q", got, raw)
+	}
+
+	gotURL, err := client.ReadImage("meme_0123456789abcdef.gif")
+	if err != nil {
+		t.Fatalf("ReadImage returned error: %v", err)
+	}
+	if gotURL != "https://example.com/images/meme_0123456789abcdef.gif" {
+		t.Fatalf("ReadImage = %q", gotURL)
+	}
+
+	if err := client.SaveRaw(raw, "../escape.gif"); err == nil {
+		t.Fatal("expected path traversal to fail")
+	}
+	if err := client.SaveRaw(nil, "meme_empty.jpg"); err == nil {
+		t.Fatal("expected empty data to fail")
+	}
+}

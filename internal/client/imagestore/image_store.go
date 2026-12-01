@@ -101,6 +101,43 @@ func (c *ImageStoreClient) ReadImage(fileName string) (string, error) {
 	return c.myURL + "/images/" + url.PathEscape(resolvedName), nil
 }
 
+func (c *ImageStoreClient) SaveRaw(data []byte, fileName string) error {
+	if len(data) == 0 {
+		return fmt.Errorf("image data is empty")
+	}
+
+	resolvedName, err := normalizeReadName(fileName)
+	if err != nil {
+		return err
+	}
+	if err := ensureImagesDir(c.imagesDir); err != nil {
+		return err
+	}
+
+	return os.WriteFile(filepath.Join(c.imagesDir, resolvedName), data, 0o644)
+}
+
+func (c *ImageStoreClient) ReadBytes(fileName string) ([]byte, error) {
+	resolvedName, err := normalizeReadName(fileName)
+	if err != nil {
+		return nil, err
+	}
+
+	path := filepath.Join(c.imagesDir, resolvedName)
+	info, err := os.Stat(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, fmt.Errorf("image not found: %s", resolvedName)
+		}
+		return nil, err
+	}
+	if info.IsDir() {
+		return nil, fmt.Errorf("image path is a directory: %s", resolvedName)
+	}
+
+	return os.ReadFile(path)
+}
+
 func ensureImagesDir(imagesDir string) error {
 	return os.MkdirAll(imagesDir, 0o755)
 }
@@ -138,7 +175,9 @@ func normalizeReadName(fileName string) (string, error) {
 	if ext == "" {
 		return "", fmt.Errorf("missing file extension")
 	}
-	if !strings.EqualFold(ext, ".png") && !strings.EqualFold(ext, ".gif") {
+	switch strings.ToLower(ext) {
+	case ".png", ".gif", ".jpg", ".jpeg", ".webp", ".bmp":
+	default:
 		return "", fmt.Errorf("unsupported file extension: %s", ext)
 	}
 

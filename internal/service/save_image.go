@@ -3,6 +3,7 @@ package service
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
 	"image"
@@ -23,6 +24,10 @@ import (
 const duplicateImageThreshold = 5
 
 func (s *Service) SaveAndCheckDuplicate(ctx context.Context, groupID string, imageURL string, messageID string) (*DuplicateImage, error) {
+	return s.saveAndCheckImage(ctx, groupID, imageURL, messageID, false)
+}
+
+func (s *Service) saveAndCheckImage(ctx context.Context, groupID string, imageURL string, messageID string, isEmoji bool) (*DuplicateImage, error) {
 	data, err := s.DownloadImageBytes(ctx, imageURL)
 	if err != nil {
 		return nil, err
@@ -32,16 +37,23 @@ func (s *Service) SaveAndCheckDuplicate(ctx context.Context, groupID string, ima
 		return nil, err
 	}
 
+	if isEmoji {
+		if err := s.ensureMemeStored(ctx, data, hash); err != nil {
+			log.Printf("【表情包入库失败】group=%s message=%s err=%v", groupID, messageID, err)
+		}
+	}
+
 	record, err := s.store.SaveImage(ctx, messageID, hash, imageURL)
 	if err != nil {
 		return nil, err
 	}
 
-	whitelisted, err := s.store.IsHashWhitelisted(ctx, hash)
+	whitelisted, err := s.store.IsMemePHash(ctx, hash)
 	if err != nil {
 		return nil, err
 	}
 	if whitelisted {
+		log.Printf("【表情包免重命中】group=%s message=%s phash=%s", groupID, messageID, hash)
 		return nil, nil
 	}
 
@@ -92,38 +104,74 @@ func (s *Service) SaveAndCheckDuplicate(ctx context.Context, groupID string, ima
 	}, nil
 }
 
-func (s *Service) EnsureEmojiWhitelist(ctx context.Context, groupID string, imageURL string) error {
-	data, err := s.DownloadImageBytes(ctx, imageURL)
+func (s *Service) ensureMemeStored(ctx context.Context, data []byte, phash string) error {
+	if s == nil || s.store == nil || s.imageStore == nil {
+		log.Printf("【表情包未写入】reason=依赖未初始化 phash=%s", phash)
+		return fmt.Errorf("meme store dependencies not available")
+	}
+
+	sha256Hex := calculateSHA256(data)
+	release, acquired := s.acquireMemeSlot(sha256Hex)
+	if !acquired {
+		log.Printf("【表情包未写入】reason=同sha256并发处理中 sha256=%s phash=%s", sha256Hex, phash)
+		return nil
+	}
+	defer release()
+
+	exists, err := s.store.MemeExistsBySHA256(ctx, sha256Hex)
 	if err != nil {
-		log.Printf("【下载图片失败】group=%s url=%s err=%v", groupID, imageURL, err)
+		log.Printf("【表情包未写入】reason=查询sha256失败 sha256=%s phash=%s err=%v", sha256Hex, phash, err)
 		return err
 	}
-	hash, err := calculatePHash(data)
+	if exists {
+		log.Printf("【表情包未写入】reason=sha256已存在 sha256=%s phash=%s", sha256Hex, phash)
+		return nil
+	}
+
+	mimeType, ext, err := detectImageMIMEAndExt(data)
 	if err != nil {
-		log.Printf("【计算图片哈希失败】group=%s url=%s err=%v", groupID, imageURL, err)
+		log.Printf("【表情包未写入】reason=识别图片格式失败 sha256=%s phash=%s err=%v", sha256Hex, phash, err)
 		return err
 	}
-	candidates, err := s.store.GroupImageCandidates(ctx, groupID, 0, "")
-	if err != nil {
-		log.Printf("【查询图片候选失败】group=%s err=%v", groupID, err)
+
+	fileName := fmt.Sprintf("meme_%s%s", sha256Hex[:16], ext)
+	if err := s.imageStore.SaveRaw(data, fileName); err != nil {
+		log.Printf("【表情包未写入】reason=保存原文件失败 sha256=%s file=%s err=%v", sha256Hex, fileName, err)
 		return err
 	}
-	target, err := decodeHash(hash)
+
+	meme, err := s.store.CreateMeme(ctx, sha256Hex, phash, fileName)
 	if err != nil {
-		log.Printf("【解码图片哈希失败】group=%s url=%s err=%v", groupID, imageURL, err)
+		log.Printf("【表情包未写入】reason=写入数据库失败 sha256=%s phash=%s file=%s err=%v", sha256Hex, phash, fileName, err)
 		return err
 	}
-	for _, candidate := range candidates {
-		source, err := decodeHash(candidate.ImageHash)
-		if err != nil {
-			log.Printf("【解码图片候选哈希失败】group=%s url=%s err=%v", groupID, candidate.ImageHash, err)
-			continue
-		}
-		if hammingDistance(target, source) <= duplicateImageThreshold {
-			return s.store.AddWhitelistHash(ctx, hash)
-		}
-	}
+
+	log.Printf("【表情包已写入】meme_id=%d sha256=%s phash=%s file=%s mime=%s", meme.ID, sha256Hex, phash, fileName, mimeType)
+	s.tagMemeAsync(meme.ID, data, mimeType)
 	return nil
+}
+
+func (s *Service) acquireMemeSlot(sha256Hex string) (func(), bool) {
+	s.memeInFlightMu.Lock()
+	defer s.memeInFlightMu.Unlock()
+
+	if s.memeInFlight == nil {
+		s.memeInFlight = map[string]struct{}{}
+	}
+	if _, exists := s.memeInFlight[sha256Hex]; exists {
+		return nil, false
+	}
+	s.memeInFlight[sha256Hex] = struct{}{}
+	return func() {
+		s.memeInFlightMu.Lock()
+		delete(s.memeInFlight, sha256Hex)
+		s.memeInFlightMu.Unlock()
+	}, true
+}
+
+func calculateSHA256(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
 }
 
 func (s *Service) DownloadImageBytes(ctx context.Context, url string) ([]byte, error) {

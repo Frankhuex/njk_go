@@ -27,9 +27,14 @@ func (s *Service) SaveIncomingMessageAndCheckImages(ctx context.Context, event *
 		return nil, err
 	}
 
+	type incomingImage struct {
+		URL     string
+		IsEmoji bool
+	}
+
 	textParts := []string{}
 	atUsers := []string{}
-	imageURLs := []string{}
+	incomingImages := []incomingImage{}
 
 	var replyID *string
 	for _, segment := range event.Message.Segments {
@@ -51,13 +56,11 @@ func (s *Service) SaveIncomingMessageAndCheckImages(ctx context.Context, event *
 		case napcat.SegmentTypeText:
 			textParts = append(textParts, segment.Data.Text)
 		case napcat.SegmentTypeImage:
-			if isEmojiImage(segment) {
-				if err := s.EnsureEmojiWhitelist(ctx, groupID, segment.Data.URL); err != nil {
-					log.Printf("【表情白名单处理失败】group=%s err=%v", groupID, err)
-				}
-			}
 			if segment.Data.URL != "" {
-				imageURLs = append(imageURLs, segment.Data.URL)
+				incomingImages = append(incomingImages, incomingImage{
+					URL:     segment.Data.URL,
+					IsEmoji: isEmojiImage(segment),
+				})
 			}
 			// Preserve image CQ data in history as well as collecting multimodal URLs.
 			fallthrough
@@ -105,8 +108,8 @@ func (s *Service) SaveIncomingMessageAndCheckImages(ctx context.Context, event *
 	}
 
 	duplicates := []DuplicateImage{}
-	for _, url := range imageURLs {
-		duplicate, err := s.SaveAndCheckDuplicate(ctx, groupID, url, messageID)
+	for _, img := range incomingImages {
+		duplicate, err := s.saveAndCheckImage(ctx, groupID, img.URL, messageID, img.IsEmoji)
 		if err != nil {
 			log.Printf("【图片消重失败】message=%s err=%v", messageID, err)
 			continue

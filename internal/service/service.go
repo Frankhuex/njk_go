@@ -36,6 +36,8 @@ type Service struct {
 	pending        *pendingRequests
 	lastAIMu       sync.Mutex
 	lastAI         map[string]time.Time
+	memeInFlightMu sync.Mutex
+	memeInFlight   map[string]struct{}
 }
 
 func NewService(cfg config.Config, store *pgstore.Store, aiClient AICompleter, freeAIClient AICompleter, imageGenClient *imagegen.Client, bbhClient *bbh.BBHClient) *Service {
@@ -53,6 +55,7 @@ func NewService(cfg config.Config, store *pgstore.Store, aiClient AICompleter, f
 		imageStore:     imagestore.NewClient(".", cfg.MyURL),
 		pending:        &pendingRequests{items: make(map[string]*pendingRequest)},
 		lastAI:         map[string]time.Time{},
+		memeInFlight:   map[string]struct{}{},
 	}
 	for _, def := range defs {
 		source := def.Pattern

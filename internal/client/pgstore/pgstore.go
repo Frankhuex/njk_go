@@ -189,6 +189,45 @@ func (s *Store) SaveImage(ctx context.Context, messageID string, imageHash strin
 	return record, nil
 }
 
+func (s *Store) IsMemePHash(ctx context.Context, phash string) (bool, error) {
+	if phash == "" {
+		return false, nil
+	}
+	var count int64
+	err := s.db.WithContext(ctx).Model(&model.Meme{}).Where("phash = ?", phash).Count(&count).Error
+	return count > 0, err
+}
+
+func (s *Store) MemeExistsBySHA256(ctx context.Context, sha256Hex string) (bool, error) {
+	if sha256Hex == "" {
+		return false, nil
+	}
+	var count int64
+	err := s.db.WithContext(ctx).Model(&model.Meme{}).Where("sha256 = ?", sha256Hex).Count(&count).Error
+	return count > 0, err
+}
+
+func (s *Store) CreateMeme(ctx context.Context, sha256Hex string, phash string, fileName string) (*model.Meme, error) {
+	record := &model.Meme{
+		Sha256:   sha256Hex,
+		Phash:    phash,
+		FileName: fileName,
+	}
+	if err := s.db.WithContext(ctx).Create(record).Error; err != nil {
+		return nil, err
+	}
+	return record, nil
+}
+
+func (s *Store) UpdateMemeKeywords(ctx context.Context, id int64, ocrWords string, emotionWords string, sceneWords string, visualWords string) error {
+	return s.db.WithContext(ctx).Model(&model.Meme{}).Where("id = ?", id).Updates(map[string]any{
+		"ocr_words":     ocrWords,
+		"emotion_words": emotionWords,
+		"scene_words":   sceneWords,
+		"visual_words":  visualWords,
+	}).Error
+}
+
 func (s *Store) IsHashWhitelisted(ctx context.Context, imageHash string) (bool, error) {
 	var count int64
 	err := s.db.WithContext(ctx).Model(&model.ImgWhitelist{}).Where("image_hash = ?", imageHash).Count(&count).Error
