@@ -229,22 +229,16 @@ func (s *Store) UpdateMemeKeywords(ctx context.Context, id int64, ocrWords strin
 	}).Error
 }
 
-func (s *Store) SearchMemesByKeywords(ctx context.Context, keywords []string, limit int) ([]model.Meme, error) {
-	if limit <= 0 {
-		return nil, nil
-	}
-	cleaned := make([]string, 0, len(keywords))
+func escapeILIKEPattern(token string) string {
+	replacer := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+	return "%" + replacer.Replace(token) + "%"
+}
+
+func dedupeNonEmptyTokens(keywords []string) []string {
+	result := make([]string, 0, len(keywords))
 	seen := make(map[string]struct{}, len(keywords))
 	for _, keyword := range keywords {
-		for _, field := range strings.Fields(keyword) {
-			token := strings.Map(func(r rune) rune {
-				switch r {
-				case '&', '|', '!', '(', ')', ':', '*', '\'', '\\', '<', '>':
-					return -1
-				default:
-					return r
-				}
-			}, field)
+		for _, token := range strings.Fields(keyword) {
 			if token == "" {
 				continue
 			}
@@ -252,39 +246,47 @@ func (s *Store) SearchMemesByKeywords(ctx context.Context, keywords []string, li
 				continue
 			}
 			seen[token] = struct{}{}
-			cleaned = append(cleaned, "'"+token+"':*")
+			result = append(result, token)
 		}
 	}
-	if len(cleaned) == 0 {
+	return result
+}
+
+func (s *Store) SearchMemesByKeywords(ctx context.Context, keywords []string, limit int) ([]model.Meme, error) {
+	if limit <= 0 {
+		return nil, nil
+	}
+	tokens := dedupeNonEmptyTokens(keywords)
+	if len(tokens) == 0 {
 		return nil, nil
 	}
 
-	orQuery := strings.Join(cleaned, " | ")
-	const querySQL = `
-WITH q AS (
-	SELECT to_tsquery('pg_catalog.simple'::regconfig, ?) AS query
-)
+	const expr = `(COALESCE(m.ocr_words, '') || ' ' || COALESCE(m.emotion_words, '') || ' ' || COALESCE(m.scene_words, '') || ' ' || COALESCE(m.visual_words, ''))`
+	whereParts := make([]string, 0, len(tokens))
+	scoreParts := make([]string, 0, len(tokens))
+	args := make([]any, 0, len(tokens)*2+1)
+
+	for _, token := range tokens {
+		pattern := escapeILIKEPattern(token)
+		whereParts = append(whereParts, expr+` ILIKE ? ESCAPE '\'`)
+		args = append(args, pattern)
+	}
+	for _, token := range tokens {
+		pattern := escapeILIKEPattern(token)
+		scoreParts = append(scoreParts, `CASE WHEN `+expr+` ILIKE ? ESCAPE '\' THEN 1 ELSE 0 END`)
+		args = append(args, pattern)
+	}
+	args = append(args, limit)
+
+	querySQL := fmt.Sprintf(`
 SELECT m.id, m.sha256, m.phash, m.file_name, m.ocr_words, m.emotion_words, m.scene_words, m.visual_words
-FROM meme m, q
-WHERE to_tsvector('pg_catalog.simple'::regconfig,
-	COALESCE(m.ocr_words, '') || ' ' ||
-	COALESCE(m.emotion_words, '') || ' ' ||
-	COALESCE(m.scene_words, '') || ' ' ||
-	COALESCE(m.visual_words, '')
-) @@ q.query
-ORDER BY ts_rank(
-	to_tsvector('pg_catalog.simple'::regconfig,
-		COALESCE(m.ocr_words, '') || ' ' ||
-		COALESCE(m.emotion_words, '') || ' ' ||
-		COALESCE(m.scene_words, '') || ' ' ||
-		COALESCE(m.visual_words, '')
-	),
-	q.query
-) DESC, m.id DESC
-LIMIT ?`
+FROM meme m
+WHERE %s
+ORDER BY (%s) DESC, m.id DESC
+LIMIT ?`, strings.Join(whereParts, " OR "), strings.Join(scoreParts, " + "))
 
 	var memes []model.Meme
-	if err := s.db.WithContext(ctx).Raw(querySQL, orQuery, limit).Scan(&memes).Error; err != nil {
+	if err := s.db.WithContext(ctx).Raw(querySQL, args...).Scan(&memes).Error; err != nil {
 		return nil, err
 	}
 	return memes, nil
@@ -587,48 +589,37 @@ func (s *Store) SearchFacesByKeywords(ctx context.Context, keywords []string, li
 	if limit <= 0 {
 		return nil, nil
 	}
-	cleaned := make([]string, 0, len(keywords))
-	seen := make(map[string]struct{}, len(keywords))
-	for _, keyword := range keywords {
-		for _, field := range strings.Fields(keyword) {
-			token := strings.Map(func(r rune) rune {
-				switch r {
-				case '&', '|', '!', '(', ')', ':', '*', '\'', '\\', '<', '>':
-					return -1
-				default:
-					return r
-				}
-			}, field)
-			if token == "" {
-				continue
-			}
-			if _, exists := seen[token]; exists {
-				continue
-			}
-			seen[token] = struct{}{}
-			cleaned = append(cleaned, "'"+token+"':*")
-		}
-	}
-	if len(cleaned) == 0 {
+	tokens := dedupeNonEmptyTokens(keywords)
+	if len(tokens) == 0 {
 		return nil, nil
 	}
 
-	orQuery := strings.Join(cleaned, " | ")
-	const querySQL = `
-WITH q AS (
-	SELECT to_tsquery('pg_catalog.simple'::regconfig, ?) AS query
-)
+	const expr = `COALESCE(f.tags, '')`
+	whereParts := make([]string, 0, len(tokens))
+	scoreParts := make([]string, 0, len(tokens))
+	args := make([]any, 0, len(tokens)*2+1)
+
+	for _, token := range tokens {
+		pattern := escapeILIKEPattern(token)
+		whereParts = append(whereParts, expr+` ILIKE ? ESCAPE '\'`)
+		args = append(args, pattern)
+	}
+	for _, token := range tokens {
+		pattern := escapeILIKEPattern(token)
+		scoreParts = append(scoreParts, `CASE WHEN `+expr+` ILIKE ? ESCAPE '\' THEN 1 ELSE 0 END`)
+		args = append(args, pattern)
+	}
+	args = append(args, limit)
+
+	querySQL := fmt.Sprintf(`
 SELECT f.face_id, f.tags
-FROM face f, q
-WHERE to_tsvector('pg_catalog.simple'::regconfig, COALESCE(f.tags, '')) @@ q.query
-ORDER BY ts_rank(
-	to_tsvector('pg_catalog.simple'::regconfig, COALESCE(f.tags, '')),
-	q.query
-) DESC, f.face_id ASC
-LIMIT ?`
+FROM face f
+WHERE %s
+ORDER BY (%s) DESC, f.face_id ASC
+LIMIT ?`, strings.Join(whereParts, " OR "), strings.Join(scoreParts, " + "))
 
 	var faces []model.Face
-	if err := s.db.WithContext(ctx).Raw(querySQL, orQuery, limit).Scan(&faces).Error; err != nil {
+	if err := s.db.WithContext(ctx).Raw(querySQL, args...).Scan(&faces).Error; err != nil {
 		return nil, err
 	}
 	return faces, nil

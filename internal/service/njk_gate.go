@@ -7,7 +7,6 @@ import (
 	"log"
 	"strings"
 	"time"
-	"unicode"
 )
 
 type njkGateAction string
@@ -70,10 +69,7 @@ func sanitizeMemeKeywords(rawKeywords []string) []string {
 	result := make([]string, 0, len(rawKeywords))
 	seen := make(map[string]struct{}, len(rawKeywords))
 	for _, item := range rawKeywords {
-		for _, field := range strings.Fields(item) {
-			token := strings.TrimFunc(field, func(r rune) bool {
-				return unicode.IsPunct(r) || unicode.IsSymbol(r) || unicode.IsSpace(r)
-			})
+		for _, token := range strings.Fields(item) {
 			if token == "" {
 				continue
 			}

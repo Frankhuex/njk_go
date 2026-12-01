@@ -29,7 +29,7 @@ func (c *stubGateAIClient) CompleteMultimodal(ctx context.Context, systemPrompt 
 }
 
 func TestParseNJKGateDecision(t *testing.T) {
-	raw := "好的，这是结果：\n```json\n{\"weights\":{\"text\":50,\"more_context\":-10,\"meme\":30},\"meme_keywords\":[\"无语！\", \"地铁 老人\", \"无语\", \"...\"]}\n```"
+	raw := "好的，这是结果：\n```json\n{\"weights\":{\"text\":50,\"more_context\":-10,\"meme\":30},\"meme_keywords\":[\"???\", \"地铁 老人\", \"???\", \"+1\"]}\n```"
 	decision, err := parseNJKGateDecision(raw)
 	if err != nil {
 		t.Fatalf("expected valid decision, got err=%v", err)
@@ -37,7 +37,7 @@ func TestParseNJKGateDecision(t *testing.T) {
 	if decision.Weights.Text != 50 || decision.Weights.MoreContext != 0 || decision.Weights.Meme != 30 {
 		t.Fatalf("unexpected weights: %+v", decision.Weights)
 	}
-	wantKeywords := []string{"无语", "地铁", "老人"}
+	wantKeywords := []string{"???", "地铁", "老人", "+1"}
 	if !reflect.DeepEqual(decision.MemeKeywords, wantKeywords) {
 		t.Fatalf("unexpected keywords: got=%v want=%v", decision.MemeKeywords, wantKeywords)
 	}

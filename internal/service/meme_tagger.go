@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"strings"
 	"time"
-	"unicode"
 
 	"njk_go/internal/client/ai"
 )
@@ -109,9 +108,7 @@ func extractJSONObject(raw string) string {
 }
 
 func normalizeKeywordList(raw string) string {
-	fields := strings.FieldsFunc(raw, func(r rune) bool {
-		return unicode.IsSpace(r) || unicode.IsPunct(r) || unicode.IsSymbol(r)
-	})
+	fields := strings.Fields(raw)
 	if len(fields) == 0 {
 		return ""
 	}
