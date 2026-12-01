@@ -32,6 +32,7 @@ const (
 	commandJSON               commandKey = "json"
 	commandFile               commandKey = "file"
 	commandGenerateImage      commandKey = "generate_image"
+	commandMeme               commandKey = "meme"
 	commandDice               commandKey = "dice"
 	commandSymmetricLeft      commandKey = "symmetric_left"
 	commandSymmetricRight     commandKey = "symmetric_right"
@@ -98,9 +99,24 @@ const (
 .send 正文：发送一条字符串消息，仅去掉指令后的一个空格，指令和发送消息均不入库
 .sendjson JSON：发送一条JSON消息段，指令和发送消息均不入库
 .生图 n：结合前n条消息，以全部消息文本为提示词，以最新图片为参考图生图
+.meme 关键词：按空格分隔的关键词检索表情包并随机发出一张（不填关键词则随机发一张）
 .xdy：掷x次y面骰子并求和
 .报告 n：生成前n天的报告
 .model：列出模型配置`
+	njkGateSystemPrompt = `你是一个群聊机器人的回复决策门控。请根据提供的最近群聊记录，判断机器人接下来最适合采取哪种回应方式，并输出一个严格合法的 JSON 对象。
+
+可选动作及含义：
+- "text"：直接用文字回复（常规接话、吐槽、回答问题、参与讨论）。
+- "more_context"：当前消息片段信息不足、话题前情不明，需要往前读更多聊天记录后再用文字回复。
+- "meme"：当前语境很适合直接发一张表情包回应（如无语、震惊、嘲笑、赞同、摆烂、玩梗等）。
+
+输出要求：
+1. 只输出一个 JSON 对象，不要包含任何额外解释、前后缀或 Markdown 代码块。
+2. "weights" 中的三个值均为 0 到 100 的整数（总和大于 0）。请明确拉开权重差距：最契合当前语境的动作给显著更高的权重，明显不适合的动作给 0 或极低权重，不要平均分配。
+3. "meme_keywords" 提供 2 到 5 个简短的中文或英文关键词（用于从表情包库检索，贴合表情包上的文字、情绪、场景或画面特征）；即使 "meme" 权重不高也可以提供。
+
+输出格式（仅示意结构，请根据实际对话填入真实权重与关键词）：
+{"weights":{"text":<非负整数>,"more_context":<非负整数>,"meme":<非负整数>},"meme_keywords":["<关键词1>","<关键词2>"]}`
 )
 
 var (
@@ -328,6 +344,10 @@ CQ码可以与正文组合在同一条消息中，仅在确实有助于表达时
 		{
 			Key:     commandGenerateImage,
 			Pattern: `^ *\.生图 *(\d+) *$`,
+		},
+		{
+			Key:     commandMeme,
+			Pattern: `(?i)^ *\.meme *(.*)$`,
 		},
 		{
 			Key:     commandDice,

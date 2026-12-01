@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"log"
 	"strconv"
 	"strings"
 	"time"
@@ -97,7 +98,7 @@ func (s *Service) handleReportCommand(ctx context.Context, groupID string, match
 }
 
 func (s *Service) GenerateNJKReply(ctx context.Context, cmdCtx CommandContext) (*OutboundAction, error) {
-	count := urand.Range(10, 30)
+	count := urand.Range(njkInitialHistoryMin, njkInitialHistoryMax)
 	history, err := s.store.RecentMessageAndImages(ctx, cmdCtx.GroupID, count)
 	if err != nil {
 		return nil, err
@@ -106,17 +107,63 @@ func (s *Service) GenerateNJKReply(ctx context.Context, cmdCtx CommandContext) (
 		return nil, nil
 	}
 
-	var result string
+	formattedHistory := formatStoredMessagesWithImages(history)
+	textHistory := strings.Join(formattedHistory, "\n")
+
+	action := njkGateActionText
+	var memeKeywords []string
+	if decision, ok := s.decideNJKGate(ctx, cmdCtx.GroupID, textHistory); ok {
+		action = pickNJKGateAction(decision.Weights, func(total int) int {
+			return urand.Range(0, total-1)
+		})
+		memeKeywords = decision.MemeKeywords
+		log.Printf("【NJK门控决策】group=%s action=%s weights=%+v keywords=%v", cmdCtx.GroupID, action, decision.Weights, memeKeywords)
+	}
+
+	switch action {
+	case njkGateActionMoreContext:
+		expandedMin := njkExpandedHistoryMin
+		if expandedMin <= count {
+			expandedMin = count + 1
+		}
+		expandedCount := urand.Range(expandedMin, max(expandedMin, njkExpandedHistoryMax))
+		expandedHistory, err := s.store.RecentMessageAndImages(ctx, cmdCtx.GroupID, expandedCount)
+		if err != nil {
+			log.Printf("【NJK更多上文查询失败】group=%s initial=%d target=%d err=%v", cmdCtx.GroupID, count, expandedCount, err)
+		} else if len(expandedHistory) > 0 {
+			log.Printf("【NJK更多上文生效】group=%s initial=%d target=%d actual=%d", cmdCtx.GroupID, count, expandedCount, len(expandedHistory))
+			history = expandedHistory
+		}
+		return s.generateNJKTextReply(ctx, cmdCtx.GroupID, history, "")
+
+	case njkGateActionMeme:
+		if imageURL, ok := s.pickMemeImageURLWithRandomFallback(ctx, cmdCtx.GroupID, memeKeywords); ok {
+			return &OutboundAction{GroupID: cmdCtx.GroupID, ImageURLs: []string{imageURL}}, nil
+		}
+		log.Printf("【NJK表情包无可用图片】group=%s keywords=%v", cmdCtx.GroupID, memeKeywords)
+		return nil, nil
+
+	default:
+		return s.generateNJKTextReply(ctx, cmdCtx.GroupID, history, "")
+	}
+}
+
+func (s *Service) generateNJKTextReply(ctx context.Context, groupID string, history []pgstore.MessageWithImages, extraContextNote string) (*OutboundAction, error) {
 	command, err := s.aiCommand(commandNJK)
 	if err != nil {
 		return nil, err
 	}
 	formattedHistory := formatStoredMessagesWithImages(history)
 	historyPrompt := strings.Join(formattedHistory, "\n")
+	if strings.TrimSpace(extraContextNote) != "" {
+		historyPrompt = historyPrompt + "\n" + strings.TrimSpace(extraContextNote)
+	}
 	_, imageURLs := buildMultimodalPrompt(history)
+
+	var result string
 	for i := 0; i < 5; i++ {
 		temperature := 0.8 + urand.Float64()*0.1
-		candidate, err := s.completeCommand(ctx, cmdCtx.GroupID, command, historyPrompt, imageURLs, &temperature)
+		candidate, err := s.completeCommand(ctx, groupID, command, historyPrompt, imageURLs, &temperature)
 		if err != nil {
 			return nil, err
 		}
@@ -129,7 +176,7 @@ func (s *Service) GenerateNJKReply(ctx context.Context, cmdCtx CommandContext) (
 	if result == "" {
 		return nil, nil
 	}
-	return &OutboundAction{GroupID: cmdCtx.GroupID, Message: result, ShouldSave: true}, nil
+	return &OutboundAction{GroupID: groupID, Message: result, ShouldSave: true}, nil
 }
 
 func (s *Service) historyStrings(ctx context.Context, groupID string, count int) ([]string, error) {

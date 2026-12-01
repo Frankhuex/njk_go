@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"log"
 	"sort"
+	"strings"
 	"time"
+	"unicode"
 
 	"njk_go/internal/dal/model"
 	"njk_go/internal/util/uface"
@@ -226,6 +228,80 @@ func (s *Store) UpdateMemeKeywords(ctx context.Context, id int64, ocrWords strin
 		"scene_words":   sceneWords,
 		"visual_words":  visualWords,
 	}).Error
+}
+
+func (s *Store) SearchMemesByKeywords(ctx context.Context, keywords []string, limit int) ([]model.Meme, error) {
+	if limit <= 0 {
+		return nil, nil
+	}
+	cleaned := make([]string, 0, len(keywords))
+	seen := make(map[string]struct{}, len(keywords))
+	for _, keyword := range keywords {
+		tokens := strings.FieldsFunc(keyword, func(r rune) bool {
+			return unicode.IsSpace(r) || unicode.IsPunct(r) || unicode.IsSymbol(r)
+		})
+		for _, token := range tokens {
+			if token == "" {
+				continue
+			}
+			if _, exists := seen[token]; exists {
+				continue
+			}
+			seen[token] = struct{}{}
+			cleaned = append(cleaned, token+":*")
+		}
+	}
+	if len(cleaned) == 0 {
+		return nil, nil
+	}
+
+	orQuery := strings.Join(cleaned, " | ")
+	const querySQL = `
+WITH q AS (
+	SELECT to_tsquery('pg_catalog.simple'::regconfig, ?) AS query
+)
+SELECT m.id, m.sha256, m.phash, m.file_name, m.ocr_words, m.emotion_words, m.scene_words, m.visual_words
+FROM meme m, q
+WHERE to_tsvector('pg_catalog.simple'::regconfig,
+	COALESCE(m.ocr_words, '') || ' ' ||
+	COALESCE(m.emotion_words, '') || ' ' ||
+	COALESCE(m.scene_words, '') || ' ' ||
+	COALESCE(m.visual_words, '')
+) @@ q.query
+ORDER BY ts_rank(
+	to_tsvector('pg_catalog.simple'::regconfig,
+		COALESCE(m.ocr_words, '') || ' ' ||
+		COALESCE(m.emotion_words, '') || ' ' ||
+		COALESCE(m.scene_words, '') || ' ' ||
+		COALESCE(m.visual_words, '')
+	),
+	q.query
+) DESC, m.id DESC
+LIMIT ?`
+
+	var memes []model.Meme
+	if err := s.db.WithContext(ctx).Raw(querySQL, orQuery, limit).Scan(&memes).Error; err != nil {
+		return nil, err
+	}
+	return memes, nil
+}
+
+func (s *Store) RandomMemes(ctx context.Context, limit int) ([]model.Meme, error) {
+	if limit <= 0 {
+		return nil, nil
+	}
+	const querySQL = `
+SELECT id, sha256, phash, file_name, ocr_words, emotion_words, scene_words, visual_words
+FROM meme
+WHERE file_name <> ''
+ORDER BY RANDOM()
+LIMIT ?`
+
+	var memes []model.Meme
+	if err := s.db.WithContext(ctx).Raw(querySQL, limit).Scan(&memes).Error; err != nil {
+		return nil, err
+	}
+	return memes, nil
 }
 
 func (s *Store) IsHashWhitelisted(ctx context.Context, imageHash string) (bool, error) {

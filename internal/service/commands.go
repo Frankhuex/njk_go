@@ -114,6 +114,10 @@ func (s *Service) buildCommandHandler(key commandKey) commandHandler {
 		return func(ctx context.Context, cmdCtx CommandContext, match CommandMatch) (*OutboundAction, error) {
 			return s.handleGenerateImageCommand(ctx, cmdCtx.GroupID, match)
 		}
+	case commandMeme:
+		return func(ctx context.Context, cmdCtx CommandContext, match CommandMatch) (*OutboundAction, error) {
+			return s.handleMemeCommand(ctx, cmdCtx.GroupID, match)
+		}
 	case commandDice:
 		return func(ctx context.Context, cmdCtx CommandContext, match CommandMatch) (*OutboundAction, error) {
 			return s.handleDiceCommand(ctx, cmdCtx.GroupID, match)
