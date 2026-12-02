@@ -42,7 +42,7 @@ func (s *Service) handleFaceID(ctx context.Context, groupID string, messageID st
 		}
 	}
 
-	if left <= 0 || right <= 0 || left > right {
+	if left < 0 || right < 0 || left > right {
 		return simpleOutbound(groupID, "参数错误"), nil
 	}
 	if right-left+1 > maxFaceIDSegments {
@@ -73,9 +73,9 @@ func (s *Service) handleFaceID(ctx context.Context, groupID string, messageID st
 		}, nil
 	}
 
-	var tagMap map[string]string
+	var faceMap map[string]model.Face
 	if s != nil && s.store != nil {
-		tagMap, err = s.store.FaceTagsByIDs(ctx, faceIDs)
+		faceMap, err = s.store.FacesByIDs(ctx, faceIDs)
 		if err != nil {
 			return nil, err
 		}
@@ -84,19 +84,19 @@ func (s *Service) handleFaceID(ctx context.Context, groupID string, messageID st
 	var msg string
 	if left == right {
 		idStr := faceIDs[0]
-		msg = formatSingleFaceWithTagCQ(idStr, tagMap[idStr])
+		face, ok := faceMap[idStr]
+		if !ok {
+			face = model.Face{FaceID: idStr}
+		}
+		msg = formatFaceWithMetaCQ(face)
 	} else {
 		faces := make([]model.Face, 0, len(faceIDs))
 		for _, idStr := range faceIDs {
-			var tagsPtr *string
-			if t := tagMap[idStr]; t != "" {
-				tagVal := t
-				tagsPtr = &tagVal
+			face, ok := faceMap[idStr]
+			if !ok {
+				face = model.Face{FaceID: idStr}
 			}
-			faces = append(faces, model.Face{
-				FaceID: idStr,
-				Tags:   tagsPtr,
-			})
+			faces = append(faces, face)
 		}
 		msg = formatFacesWithTagsCQ(faces)
 	}
@@ -137,14 +137,14 @@ func (s *Service) handleFaceIDDeleteTagCommand(ctx context.Context, groupID stri
 	if faceID == "" {
 		return simpleOutbound(groupID, "参数错误"), nil
 	}
-	found, err := s.store.ClearFaceTags(ctx, faceID)
+	oldTags, found, err := s.store.ClearFaceTags(ctx, faceID)
 	if err != nil {
 		return nil, err
 	}
 	if !found {
 		return simpleOutbound(groupID, fmt.Sprintf("face %s 不存在", faceID)), nil
 	}
-	return simpleOutbound(groupID, fmt.Sprintf("%s[CQ:face,id=%s] tag已清空", faceID, faceID)), nil
+	return simpleOutbound(groupID, fmt.Sprintf("%s[CQ:face,id=%s] tag已清空：%s", faceID, faceID, oldTags)), nil
 }
 
 func (s *Service) handleSearchFaceCommand(ctx context.Context, groupID string, messageID string, match CommandMatch) (*OutboundAction, error) {
@@ -214,6 +214,23 @@ func (s *Service) pickFaceIDWithRandomFallback(ctx context.Context, groupID stri
 	return selected.FaceID, true
 }
 
+func formatFaceWithMetaCQ(face model.Face) string {
+	entry := fmt.Sprintf("%s[CQ:face,id=%s]", face.FaceID, face.FaceID)
+	if face.EmojiChar != nil {
+		if v := strings.TrimSpace(*face.EmojiChar); v != "" {
+			entry += v
+		}
+	}
+	for _, field := range []*string{face.Describe, face.Tags} {
+		if field != nil {
+			if v := strings.TrimSpace(*field); v != "" {
+				entry += " " + v
+			}
+		}
+	}
+	return entry
+}
+
 func formatSingleFaceWithTagCQ(faceID string, tags string) string {
 	tags = strings.TrimSpace(tags)
 	if tags == "" {
@@ -225,13 +242,7 @@ func formatSingleFaceWithTagCQ(faceID string, tags string) string {
 func formatFacesWithTagsCQ(faces []model.Face) string {
 	parts := make([]string, 0, len(faces))
 	for _, face := range faces {
-		entry := fmt.Sprintf("%s[CQ:face,id=%s]", face.FaceID, face.FaceID)
-		if face.Tags != nil {
-			if tags := strings.TrimSpace(*face.Tags); tags != "" {
-				entry += " " + tags
-			}
-		}
-		parts = append(parts, entry)
+		parts = append(parts, formatFaceWithMetaCQ(face))
 	}
 	return strings.Join(parts, "，")
 }

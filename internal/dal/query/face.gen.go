@@ -30,6 +30,10 @@ func newFace(db *gorm.DB, opts ...gen.DOOption) face {
 	_face.ALL = field.NewAsterisk(tableName)
 	_face.FaceID = field.NewString(tableName, "face_id")
 	_face.Tags = field.NewString(tableName, "tags")
+	_face.Describe = field.NewString(tableName, "describe")
+	_face.EmojiType = field.NewInt16(tableName, "emoji_type")
+	_face.EmojiChar = field.NewString(tableName, "emoji_char")
+	_face.QzoneCode = field.NewString(tableName, "qzone_code")
 
 	_face.fillFieldMap()
 
@@ -39,9 +43,13 @@ func newFace(db *gorm.DB, opts ...gen.DOOption) face {
 type face struct {
 	faceDo faceDo
 
-	ALL    field.Asterisk
-	FaceID field.String
-	Tags   field.String
+	ALL       field.Asterisk
+	FaceID    field.String
+	Tags      field.String
+	Describe  field.String
+	EmojiType field.Int16
+	EmojiChar field.String
+	QzoneCode field.String
 
 	fieldMap map[string]field.Expr
 }
@@ -60,6 +68,10 @@ func (f *face) updateTableName(table string) *face {
 	f.ALL = field.NewAsterisk(table)
 	f.FaceID = field.NewString(table, "face_id")
 	f.Tags = field.NewString(table, "tags")
+	f.Describe = field.NewString(table, "describe")
+	f.EmojiType = field.NewInt16(table, "emoji_type")
+	f.EmojiChar = field.NewString(table, "emoji_char")
+	f.QzoneCode = field.NewString(table, "qzone_code")
 
 	f.fillFieldMap()
 
@@ -84,9 +96,13 @@ func (f *face) GetFieldByName(fieldName string) (field.OrderExpr, bool) {
 }
 
 func (f *face) fillFieldMap() {
-	f.fieldMap = make(map[string]field.Expr, 2)
+	f.fieldMap = make(map[string]field.Expr, 6)
 	f.fieldMap["face_id"] = f.FaceID
 	f.fieldMap["tags"] = f.Tags
+	f.fieldMap["describe"] = f.Describe
+	f.fieldMap["emoji_type"] = f.EmojiType
+	f.fieldMap["emoji_char"] = f.EmojiChar
+	f.fieldMap["qzone_code"] = f.QzoneCode
 }
 
 func (f face) clone(db *gorm.DB) face {

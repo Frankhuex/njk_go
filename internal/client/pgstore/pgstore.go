@@ -111,31 +111,25 @@ func (s *Store) SaveAtUser(ctx context.Context, messageID string, userID string)
 	}).Error
 }
 
-func (s *Store) UpsertFace(ctx context.Context, faceID string) error {
-	if faceID == "" {
-		return nil
-	}
-	return s.db.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&model.Face{
-		FaceID: faceID,
-	}).Error
-}
-
-func (s *Store) SaveEmojiLike(ctx context.Context, messageID string, userID string, faceID string) error {
+func (s *Store) SaveEmojiLike(ctx context.Context, messageID string, userID string, faceID string) (bool, error) {
 	if messageID == "" || userID == "" || faceID == "" {
-		return nil
+		return false, nil
 	}
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&model.Face{
-			FaceID: faceID,
-		}).Error; err != nil {
-			return err
-		}
-		return tx.Create(&model.EmojiLike{
-			MessageID: messageID,
-			UserID:    userID,
-			FaceID:    faceID,
-		}).Error
-	})
+	var count int64
+	if err := s.db.WithContext(ctx).Model(&model.Face{}).Where("face_id = ?", faceID).Count(&count).Error; err != nil {
+		return false, err
+	}
+	if count == 0 {
+		return false, nil
+	}
+	if err := s.db.WithContext(ctx).Create(&model.EmojiLike{
+		MessageID: messageID,
+		UserID:    userID,
+		FaceID:    faceID,
+	}).Error; err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 func (s *Store) EnsureNoticeMessage(ctx context.Context, messageID string, groupID string, userID string, eventTime int64) error {
@@ -521,6 +515,21 @@ func (s *Store) AllFaces(ctx context.Context) ([]model.Face, error) {
 	return sorted, nil
 }
 
+func (s *Store) FacesByIDs(ctx context.Context, faceIDs []string) (map[string]model.Face, error) {
+	result := make(map[string]model.Face, len(faceIDs))
+	if len(faceIDs) == 0 {
+		return result, nil
+	}
+	var faces []model.Face
+	if err := s.db.WithContext(ctx).Model(&model.Face{}).Where("face_id IN ?", faceIDs).Find(&faces).Error; err != nil {
+		return nil, err
+	}
+	for _, item := range faces {
+		result[item.FaceID] = item
+	}
+	return result, nil
+}
+
 func (s *Store) FaceTagsByIDs(ctx context.Context, faceIDs []string) (map[string]string, error) {
 	result := make(map[string]string, len(faceIDs))
 	if len(faceIDs) == 0 {
@@ -577,12 +586,23 @@ func (s *Store) AppendFaceTags(ctx context.Context, faceID string, newTags []str
 	return updated, true, nil
 }
 
-func (s *Store) ClearFaceTags(ctx context.Context, faceID string) (bool, error) {
-	tx := s.db.WithContext(ctx).Model(&model.Face{}).Where("face_id = ?", faceID).Update("tags", "")
+func (s *Store) ClearFaceTags(ctx context.Context, faceID string) (string, bool, error) {
+	var face model.Face
+	tx := s.db.WithContext(ctx).Model(&model.Face{}).Where("face_id = ?", faceID).Limit(1).Find(&face)
 	if tx.Error != nil {
-		return false, tx.Error
+		return "", false, tx.Error
 	}
-	return tx.RowsAffected > 0, nil
+	if tx.RowsAffected == 0 {
+		return "", false, nil
+	}
+	oldTags := ""
+	if face.Tags != nil {
+		oldTags = strings.TrimSpace(*face.Tags)
+	}
+	if err := s.db.WithContext(ctx).Model(&model.Face{}).Where("face_id = ?", faceID).Update("tags", "").Error; err != nil {
+		return "", false, err
+	}
+	return oldTags, true, nil
 }
 
 func (s *Store) SearchFacesByKeywords(ctx context.Context, keywords []string, limit int) ([]model.Face, error) {
@@ -594,7 +614,7 @@ func (s *Store) SearchFacesByKeywords(ctx context.Context, keywords []string, li
 		return nil, nil
 	}
 
-	const expr = `COALESCE(f.tags, '')`
+	const expr = `(COALESCE(f.tags, '') || ' ' || COALESCE(f.describe, '') || ' ' || COALESCE(f.emoji_char, ''))`
 	whereParts := make([]string, 0, len(tokens))
 	scoreParts := make([]string, 0, len(tokens))
 	args := make([]any, 0, len(tokens)*2+1)
@@ -612,7 +632,7 @@ func (s *Store) SearchFacesByKeywords(ctx context.Context, keywords []string, li
 	args = append(args, limit)
 
 	querySQL := fmt.Sprintf(`
-SELECT f.face_id, f.tags
+SELECT f.face_id, f.tags, f.describe, f.emoji_char
 FROM face f
 WHERE %s
 ORDER BY (%s) DESC, f.face_id ASC

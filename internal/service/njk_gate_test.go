@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"njk_go/internal/client/ai"
 	"njk_go/internal/config"
 )
 
@@ -28,58 +29,36 @@ func (c *stubGateAIClient) CompleteMultimodal(ctx context.Context, systemPrompt 
 	return "", errors.New("multimodal should not be called in gate")
 }
 
+func (c *stubGateAIClient) CompleteMessages(ctx context.Context, messages []ai.ChatMessage, temperature *float64) (string, error) {
+	idx := c.calls
+	c.calls++
+	if idx < len(c.responses) {
+		return c.responses[idx](ctx)
+	}
+	return "", errors.New("unexpected call")
+}
+
 func TestParseNJKGateDecision(t *testing.T) {
-	raw := "好的，这是结果：\n```json\n{\"weights\":{\"text\":50,\"more_context\":-10,\"meme\":30},\"meme_keywords\":[\"???\", \"地铁 老人\", \"???\", \"+1\"]}\n```"
+	raw := "好的，这是结果：\n```json\n{\"action\":\" MEME \",\"keywords\":[\"???\", \"地铁 老人\", \"???\", \"+1\"]}\n```"
 	decision, err := parseNJKGateDecision(raw)
 	if err != nil {
 		t.Fatalf("expected valid decision, got err=%v", err)
 	}
-	if decision.Weights.Text != 50 || decision.Weights.MoreContext != 0 || decision.Weights.Meme != 30 {
-		t.Fatalf("unexpected weights: %+v", decision.Weights)
+	if decision.Action != njkGateActionMeme {
+		t.Fatalf("unexpected action: %q", decision.Action)
 	}
 	wantKeywords := []string{"???", "地铁", "老人", "+1"}
-	if !reflect.DeepEqual(decision.MemeKeywords, wantKeywords) {
-		t.Fatalf("unexpected keywords: got=%v want=%v", decision.MemeKeywords, wantKeywords)
+	if !reflect.DeepEqual(decision.Keywords, wantKeywords) {
+		t.Fatalf("unexpected keywords: got=%v want=%v", decision.Keywords, wantKeywords)
 	}
 }
 
-func TestParseNJKGateDecisionRejectsZeroWeights(t *testing.T) {
-	if _, err := parseNJKGateDecision(`{"weights":{"text":0,"more_context":0,"meme":0}}`); err == nil {
-		t.Fatal("expected error for zero total weights")
+func TestParseNJKGateDecisionRejectsInvalidAction(t *testing.T) {
+	if _, err := parseNJKGateDecision(`{"action":"unknown"}`); err == nil {
+		t.Fatal("expected error for invalid action")
 	}
-}
-
-func TestPickNJKGateAction(t *testing.T) {
-	weights := njkGateWeights{Text: 30, MoreContext: 20, Meme: 20, SendFace: 15, StickFace: 15}
-	cases := []struct {
-		roll int
-		want njkGateAction
-	}{
-		{0, njkGateActionText},
-		{29, njkGateActionText},
-		{30, njkGateActionMoreContext},
-		{49, njkGateActionMoreContext},
-		{50, njkGateActionMeme},
-		{69, njkGateActionMeme},
-		{70, njkGateActionSendFace},
-		{84, njkGateActionSendFace},
-		{85, njkGateActionStickFace},
-		{99, njkGateActionStickFace},
-	}
-	for _, tc := range cases {
-		got := pickNJKGateAction(weights, func(total int) int {
-			if total != 100 {
-				t.Fatalf("unexpected total=%d", total)
-			}
-			return tc.roll
-		})
-		if got != tc.want {
-			t.Fatalf("roll=%d got=%s want=%s", tc.roll, got, tc.want)
-		}
-	}
-
-	if got := pickNJKGateAction(njkGateWeights{}, func(total int) int { return 0 }); got != njkGateActionText {
-		t.Fatalf("expected zero weights fallback to text, got=%s", got)
+	if _, err := parseNJKGateDecision(`{"keywords":["无语"]}`); err == nil {
+		t.Fatal("expected error for missing action")
 	}
 }
 
@@ -94,7 +73,7 @@ func TestRunNJKGateWithRetrySucceedsAfterFailures(t *testing.T) {
 				return "not json at all", nil
 			},
 			func(ctx context.Context) (string, error) {
-				return `{"weights":{"text":10,"more_context":20,"meme":70},"meme_keywords":["震惊"]}`, nil
+				return `{"action":"stick_face","keywords":["震惊"]}`, nil
 			},
 		},
 	}
@@ -106,8 +85,8 @@ func TestRunNJKGateWithRetrySucceedsAfterFailures(t *testing.T) {
 	if client.calls != 3 {
 		t.Fatalf("expected 3 attempts, got=%d", client.calls)
 	}
-	if decision.Weights.Meme != 70 {
-		t.Fatalf("unexpected weights: %+v", decision.Weights)
+	if decision.Action != njkGateActionStickFace {
+		t.Fatalf("unexpected action: %q", decision.Action)
 	}
 }
 
@@ -116,7 +95,7 @@ func TestRunNJKGateWithRetryExhausted(t *testing.T) {
 		responses: []func(ctx context.Context) (string, error){
 			func(ctx context.Context) (string, error) { return "", errors.New("rate limited") },
 			func(ctx context.Context) (string, error) { return "bad", nil },
-			func(ctx context.Context) (string, error) { return `{"weights":{"text":0,"more_context":0,"meme":0}}`, nil },
+			func(ctx context.Context) (string, error) { return `{"action":"invalid"}`, nil },
 		},
 	}
 

@@ -70,6 +70,14 @@ func (s *Service) buildCommandHandler(key commandKey) commandHandler {
 		return func(ctx context.Context, cmdCtx CommandContext, match CommandMatch) (*OutboundAction, error) {
 			return s.handleAICCommand(ctx, cmdCtx)
 		}
+	case commandContext:
+		return func(ctx context.Context, cmdCtx CommandContext, match CommandMatch) (*OutboundAction, error) {
+			return s.handleContextCommand(ctx, cmdCtx.GroupID)
+		}
+	case commandUpdateContext:
+		return func(ctx context.Context, cmdCtx CommandContext, match CommandMatch) (*OutboundAction, error) {
+			return s.handleUpdateContextCommand(ctx, cmdCtx.GroupID, match)
+		}
 	case commandReport:
 		return func(ctx context.Context, cmdCtx CommandContext, match CommandMatch) (*OutboundAction, error) {
 			return s.handleReportCommand(ctx, cmdCtx.GroupID, match)

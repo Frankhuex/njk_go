@@ -17,6 +17,11 @@ const highRiskRejectionText = "The request was rejected because it was considere
 // ErrHighRiskRejection stops delivery and multimodal retries for a rejected request.
 var ErrHighRiskRejection = errors.New(highRiskRejectionText)
 
+type ChatMessage struct {
+	Role    string
+	Content string
+}
+
 type AIClient struct {
 	baseURL    string
 	apiKey     string
@@ -38,6 +43,27 @@ func NewClient(baseURL string, apiKey string, modelName string) *AIClient {
 func (c *AIClient) Complete(ctx context.Context, systemPrompt string, userPrompt string, temperature *float64) (string, error) {
 	messages := chatMessages(systemPrompt, userPrompt)
 	return c.completeWithMessages(ctx, messages, temperature)
+}
+
+func (c *AIClient) CompleteMessages(ctx context.Context, messages []ChatMessage, temperature *float64) (string, error) {
+	reqMessages := make([]chatMessage, 0, len(messages))
+	for _, msg := range messages {
+		role := strings.TrimSpace(msg.Role)
+		if role == "" {
+			continue
+		}
+		if role == "system" && strings.TrimSpace(msg.Content) == "" {
+			continue
+		}
+		reqMessages = append(reqMessages, chatMessage{
+			Role:    role,
+			Content: msg.Content,
+		})
+	}
+	if len(reqMessages) == 0 {
+		return "", fmt.Errorf("missing chat messages")
+	}
+	return c.completeWithMessages(ctx, reqMessages, temperature)
 }
 
 func (c *AIClient) CompleteMultimodal(ctx context.Context, systemPrompt string, text string, imageURLs []string, temperature *float64) (string, error) {

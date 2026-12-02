@@ -14,45 +14,45 @@ func (s *Service) handleMemeCommand(ctx context.Context, groupID string, match C
 	}
 	keywords := sanitizeMemeKeywords([]string{rawKeywords})
 	if len(keywords) == 0 {
-		if imageURL, ok := s.pickRandomMemeImageURL(ctx, groupID); ok {
+		if imageURL, _, ok := s.pickRandomMeme(ctx, groupID); ok {
 			return imageOutbound(groupID, []string{imageURL}), nil
 		}
 		return simpleOutbound(groupID, "表情包库为空"), nil
 	}
 
-	if imageURL, ok := s.searchMemeImageURLByKeywords(ctx, groupID, keywords); ok {
+	if imageURL, _, ok := s.searchMemeByKeywords(ctx, groupID, keywords); ok {
 		return imageOutbound(groupID, []string{imageURL}), nil
 	}
 	return simpleOutbound(groupID, "没找到相关表情包"), nil
 }
 
-func (s *Service) pickMemeImageURLWithRandomFallback(ctx context.Context, groupID string, keywords []string) (string, bool) {
+func (s *Service) pickMemeWithRandomFallback(ctx context.Context, groupID string, keywords []string) (string, string, bool) {
 	if len(keywords) > 0 {
-		if imageURL, ok := s.searchMemeImageURLByKeywords(ctx, groupID, keywords); ok {
-			return imageURL, true
+		if imageURL, phash, ok := s.searchMemeByKeywords(ctx, groupID, keywords); ok {
+			return imageURL, phash, true
 		}
 	}
 	log.Printf("【NJK表情包兜底随机抽取】group=%s keywords=%v", groupID, keywords)
-	return s.pickRandomMemeImageURL(ctx, groupID)
+	return s.pickRandomMeme(ctx, groupID)
 }
 
-func (s *Service) searchMemeImageURLByKeywords(ctx context.Context, groupID string, keywords []string) (string, bool) {
+func (s *Service) searchMemeByKeywords(ctx context.Context, groupID string, keywords []string) (string, string, bool) {
 	if s == nil || s.store == nil || s.imageStore == nil {
 		log.Printf("【表情包检索跳过】group=%s reason=依赖未初始化", groupID)
-		return "", false
+		return "", "", false
 	}
 	if len(keywords) == 0 {
-		return "", false
+		return "", "", false
 	}
 
 	candidates, err := s.store.SearchMemesByKeywords(ctx, keywords, njkMemeTopK)
 	if err != nil {
 		log.Printf("【表情包检索失败】group=%s keywords=%v err=%v", groupID, keywords, err)
-		return "", false
+		return "", "", false
 	}
 	if len(candidates) == 0 {
 		log.Printf("【表情包未命中】group=%s keywords=%v", groupID, keywords)
-		return "", false
+		return "", "", false
 	}
 	log.Printf("【表情包检索命中】group=%s candidates=%d keywords=%v", groupID, len(candidates), keywords)
 
@@ -73,26 +73,26 @@ func (s *Service) searchMemeImageURLByKeywords(ctx context.Context, groupID stri
 			continue
 		}
 		log.Printf("【命中表情包】group=%s meme_id=%d file=%s keywords=%v", groupID, meme.ID, meme.FileName, keywords)
-		return imageURL, true
+		return imageURL, meme.Phash, true
 	}
 
-	return "", false
+	return "", "", false
 }
 
-func (s *Service) pickRandomMemeImageURL(ctx context.Context, groupID string) (string, bool) {
+func (s *Service) pickRandomMeme(ctx context.Context, groupID string) (string, string, bool) {
 	if s == nil || s.store == nil || s.imageStore == nil {
 		log.Printf("【随机表情包跳过】group=%s reason=依赖未初始化", groupID)
-		return "", false
+		return "", "", false
 	}
 
 	candidates, err := s.store.RandomMemes(ctx, njkMemeTopK)
 	if err != nil {
 		log.Printf("【随机表情包查询失败】group=%s err=%v", groupID, err)
-		return "", false
+		return "", "", false
 	}
 	if len(candidates) == 0 {
 		log.Printf("【随机表情包为空】group=%s", groupID)
-		return "", false
+		return "", "", false
 	}
 
 	for _, meme := range candidates {
@@ -102,8 +102,8 @@ func (s *Service) pickRandomMemeImageURL(ctx context.Context, groupID string) (s
 			continue
 		}
 		log.Printf("【随机命中表情包】group=%s meme_id=%d file=%s", groupID, meme.ID, meme.FileName)
-		return imageURL, true
+		return imageURL, meme.Phash, true
 	}
 
-	return "", false
+	return "", "", false
 }

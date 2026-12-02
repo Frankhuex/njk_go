@@ -2,13 +2,13 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"strconv"
 	"strings"
 	"time"
 
 	"njk_go/internal/client/pgstore"
-	"njk_go/internal/napcat"
 	"njk_go/internal/util/urand"
 	"njk_go/internal/util/utext"
 	"njk_go/internal/util/utime"
@@ -111,17 +111,28 @@ func (s *Service) GenerateNJKReply(ctx context.Context, cmdCtx CommandContext) (
 	formattedHistory := formatStoredMessagesWithImages(history)
 	textHistory := strings.Join(formattedHistory, "\n")
 
+	var groupMemory string
+	if latestContext, ctxErr := s.store.LatestGroupContext(ctx, cmdCtx.GroupID); ctxErr != nil {
+		log.Printf("【NJK读取group_context失败】group=%s err=%v", cmdCtx.GroupID, ctxErr)
+	} else if latestContext != nil {
+		groupMemory = latestContext.Content
+	}
+
 	action := njkGateActionText
 	var memeKeywords []string
-	if decision, ok := s.decideNJKGate(ctx, cmdCtx.GroupID, textHistory); ok {
-		action = pickNJKGateAction(decision.Weights, func(total int) int {
-			return urand.Range(0, total-1)
-		})
-		memeKeywords = decision.MemeKeywords
-		log.Printf("【NJK门控决策】group=%s action=%s weights=%+v keywords=%v", cmdCtx.GroupID, action, decision.Weights, memeKeywords)
+	var gateDecision *njkGateDecision
+	if decision, ok := s.decideNJKGate(ctx, cmdCtx.GroupID, textHistory, groupMemory); ok {
+		gateDecision = decision
+		action = decision.Action
+		memeKeywords = decision.Keywords
+		log.Printf("【NJK门控决策】group=%s action=%s keywords=%v", cmdCtx.GroupID, action, memeKeywords)
 	}
 
 	switch action {
+	case njkGateActionMemory:
+		memoryNote, _ := s.resolveMemoryRecall(ctx, cmdCtx.GroupID, textHistory, gateDecision)
+		return s.generateNJKTextReply(ctx, cmdCtx.GroupID, history, memoryNote, groupMemory)
+
 	case njkGateActionMoreContext:
 		expandedMin := njkExpandedHistoryMin
 		if expandedMin <= count {
@@ -135,11 +146,16 @@ func (s *Service) GenerateNJKReply(ctx context.Context, cmdCtx CommandContext) (
 			log.Printf("【NJK更多上文生效】group=%s initial=%d target=%d actual=%d", cmdCtx.GroupID, count, expandedCount, len(expandedHistory))
 			history = expandedHistory
 		}
-		return s.generateNJKTextReply(ctx, cmdCtx.GroupID, history, "")
+		return s.generateNJKTextReply(ctx, cmdCtx.GroupID, history, "", groupMemory)
 
 	case njkGateActionMeme:
-		if imageURL, ok := s.pickMemeImageURLWithRandomFallback(ctx, cmdCtx.GroupID, memeKeywords); ok {
-			return &OutboundAction{GroupID: cmdCtx.GroupID, ImageURLs: []string{imageURL}}, nil
+		if imageURL, phash, ok := s.pickMemeWithRandomFallback(ctx, cmdCtx.GroupID, memeKeywords); ok {
+			return &OutboundAction{
+				GroupID:      cmdCtx.GroupID,
+				ImageURLs:    []string{imageURL},
+				ImagePHashes: []string{phash},
+				ShouldSave:   true,
+			}, nil
 		}
 		log.Printf("【NJK表情包无可用图片】group=%s keywords=%v", cmdCtx.GroupID, memeKeywords)
 		return nil, nil
@@ -147,8 +163,9 @@ func (s *Service) GenerateNJKReply(ctx context.Context, cmdCtx CommandContext) (
 	case njkGateActionSendFace:
 		if faceID, ok := s.pickFaceIDWithRandomFallback(ctx, cmdCtx.GroupID, memeKeywords); ok {
 			return &OutboundAction{
-				GroupID:  cmdCtx.GroupID,
-				Segments: []napcat.MessageSegment{napcat.NewFaceSegment(napcat.ID(faceID))},
+				GroupID:    cmdCtx.GroupID,
+				Message:    fmt.Sprintf("[CQ:face,id=%s]", faceID),
+				ShouldSave: true,
 			}, nil
 		}
 		log.Printf("【NJK系统表情无可用face】group=%s keywords=%v", cmdCtx.GroupID, memeKeywords)
@@ -159,8 +176,9 @@ func (s *Service) GenerateNJKReply(ctx context.Context, cmdCtx CommandContext) (
 			if cmdCtx.MessageID == "" {
 				log.Printf("【NJK贴表情缺少message_id，改发face】group=%s face_id=%s", cmdCtx.GroupID, faceID)
 				return &OutboundAction{
-					GroupID:  cmdCtx.GroupID,
-					Segments: []napcat.MessageSegment{napcat.NewFaceSegment(napcat.ID(faceID))},
+					GroupID:    cmdCtx.GroupID,
+					Message:    fmt.Sprintf("[CQ:face,id=%s]", faceID),
+					ShouldSave: true,
 				}, nil
 			}
 			return &OutboundAction{
@@ -173,15 +191,16 @@ func (s *Service) GenerateNJKReply(ctx context.Context, cmdCtx CommandContext) (
 		return nil, nil
 
 	default:
-		return s.generateNJKTextReply(ctx, cmdCtx.GroupID, history, "")
+		return s.generateNJKTextReply(ctx, cmdCtx.GroupID, history, "", groupMemory)
 	}
 }
 
-func (s *Service) generateNJKTextReply(ctx context.Context, groupID string, history []pgstore.MessageWithImages, extraContextNote string) (*OutboundAction, error) {
+func (s *Service) generateNJKTextReply(ctx context.Context, groupID string, history []pgstore.MessageWithImages, extraContextNote string, groupMemory string) (*OutboundAction, error) {
 	command, err := s.aiCommand(commandNJK)
 	if err != nil {
 		return nil, err
 	}
+	command.SystemPrompt = buildNJKSystemPromptWithMemory(command.SystemPrompt, groupMemory)
 	formattedHistory := formatStoredMessagesWithImages(history)
 	historyPrompt := strings.Join(formattedHistory, "\n")
 	if strings.TrimSpace(extraContextNote) != "" {

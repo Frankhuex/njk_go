@@ -8,6 +8,11 @@ import (
 	"njk_go/internal/napcat"
 )
 
+type PendingImage struct {
+	URL   string
+	PHash string
+}
+
 type OutboundAction struct {
 	GroupID            string
 	Message            string
@@ -15,6 +20,7 @@ type OutboundAction struct {
 	Segments           []napcat.MessageSegment
 	RawJSONSegments    []json.RawMessage
 	ImageURLs          []string
+	ImagePHashes       []string
 	ImageSegmentType   napcat.SegmentType
 	ShouldSave         bool
 	EmojiLikeMessageID string

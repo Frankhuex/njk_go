@@ -3,8 +3,10 @@ package napcathandler
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log"
 	"strings"
+	"time"
 
 	napcatproto "njk_go/internal/napcat"
 	"njk_go/internal/service"
@@ -12,10 +14,12 @@ import (
 	"njk_go/internal/util/urand"
 )
 
-func (h *Handler) multiSendGroupImages(ctx context.Context, conn outboundWriter, groupID string, imgURLs []string, segmentType napcatproto.SegmentType) error {
+func (h *Handler) multiSendGroupImages(ctx context.Context, conn outboundWriter, action service.OutboundAction, segmentType napcatproto.SegmentType) error {
 	segments := []napcatproto.MessageSegment{}
-	sentURLs := make([]string, 0, len(imgURLs))
-	for idx, imgURL := range imgURLs {
+	sentURLs := make([]string, 0, len(action.ImageURLs))
+	pendingImages := make([]service.PendingImage, 0, len(action.ImageURLs))
+	cqParts := make([]string, 0, len(action.ImageURLs))
+	for idx, imgURL := range action.ImageURLs {
 		url := strings.TrimSpace(imgURL)
 		if url == "" {
 			continue
@@ -24,6 +28,13 @@ func (h *Handler) multiSendGroupImages(ctx context.Context, conn outboundWriter,
 		data := napcatproto.MessageSegmentData{File: url}
 		if segmentType == napcatproto.SegmentTypeFile {
 			data.Name = h.fileSegmentName(ctx, idx, url)
+		} else {
+			phash := ""
+			if idx < len(action.ImagePHashes) {
+				phash = action.ImagePHashes[idx]
+			}
+			pendingImages = append(pendingImages, service.PendingImage{URL: url, PHash: phash})
+			cqParts = append(cqParts, fmt.Sprintf("[CQ:image,file=%s]", url))
 		}
 		segments = append(segments, napcatproto.MessageSegment{
 			Type: segmentType,
@@ -36,19 +47,23 @@ func (h *Handler) multiSendGroupImages(ctx context.Context, conn outboundWriter,
 	req := napcatproto.SendGroupMsgRequest{
 		Action: "send_group_msg",
 		Params: napcatproto.SendGroupMsgParams{
-			GroupID: napcatproto.ID(groupID),
+			GroupID: napcatproto.ID(action.GroupID),
 			Message: napcatproto.NewSegmentMessage(segments...),
 		},
 	}
-	req.Echo = service.NewActionEcho()
+	shouldSave := action.ShouldSave && segmentType == napcatproto.SegmentTypeImage
+	echo := h.service.RegisterPendingWithImages(ctx, action.GroupID, strings.Join(cqParts, ""), pendingImages, time.Now(), shouldSave)
+	req.Echo = echo
 	data, err := json.Marshal(req)
 	if err != nil {
+		h.service.CancelPending(ctx, echo)
 		return err
 	}
 	if err := conn.WriteText(data); err != nil {
+		h.service.CancelPending(ctx, echo)
 		return err
 	}
-	log.Printf("【发送群图片】echo=%s group=%s should_save=%t img_url=%s", req.Echo, groupID, false, strings.Join(sentURLs, ","))
+	log.Printf("【发送群图片】echo=%s group=%s should_save=%t img_url=%s", req.Echo, action.GroupID, shouldSave, strings.Join(sentURLs, ","))
 	return nil
 }
 

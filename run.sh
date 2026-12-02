@@ -4,11 +4,19 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT_DIR"
 
-if [[ "$#" -gt 0 ]]; then
-  echo "[ERROR] 不支持的参数: $*"
-  echo "[ERROR] 用法: sh run.sh"
-  exit 1
-fi
+SERVER_ARGS=()
+for arg in "$@"; do
+  case "$arg" in
+    --test)
+      SERVER_ARGS+=("--test")
+      ;;
+    *)
+      echo "[ERROR] 不支持的参数: $arg"
+      echo "[ERROR] 用法: sh run.sh [--test]"
+      exit 1
+      ;;
+  esac
+done
 
 find_go() {
   local candidates=(
@@ -54,5 +62,5 @@ fi
 echo "[INFO] 使用 Go: $GO_BIN"
 "$GO_BIN" version
 
-echo "[INFO] 启动 WebSocket 服务入口: ./cmd/server"
-exec "$GO_BIN" run ./cmd/server
+echo "[INFO] 启动 WebSocket 服务入口: ./cmd/server ${SERVER_ARGS[*]:-}"
+exec "$GO_BIN" run ./cmd/server ${SERVER_ARGS[@]+"${SERVER_ARGS[@]}"}

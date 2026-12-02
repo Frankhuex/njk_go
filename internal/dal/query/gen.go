@@ -21,6 +21,7 @@ var (
 	EmojiLike    *emojiLike
 	Face         *face
 	Group        *group
+	GroupContext *groupContext
 	Image        *image
 	ImgWhitelist *imgWhitelist
 	Meme         *meme
@@ -34,6 +35,7 @@ func SetDefault(db *gorm.DB, opts ...gen.DOOption) {
 	EmojiLike = &Q.EmojiLike
 	Face = &Q.Face
 	Group = &Q.Group
+	GroupContext = &Q.GroupContext
 	Image = &Q.Image
 	ImgWhitelist = &Q.ImgWhitelist
 	Meme = &Q.Meme
@@ -48,6 +50,7 @@ func Use(db *gorm.DB, opts ...gen.DOOption) *Query {
 		EmojiLike:    newEmojiLike(db, opts...),
 		Face:         newFace(db, opts...),
 		Group:        newGroup(db, opts...),
+		GroupContext: newGroupContext(db, opts...),
 		Image:        newImage(db, opts...),
 		ImgWhitelist: newImgWhitelist(db, opts...),
 		Meme:         newMeme(db, opts...),
@@ -63,6 +66,7 @@ type Query struct {
 	EmojiLike    emojiLike
 	Face         face
 	Group        group
+	GroupContext groupContext
 	Image        image
 	ImgWhitelist imgWhitelist
 	Meme         meme
@@ -79,6 +83,7 @@ func (q *Query) clone(db *gorm.DB) *Query {
 		EmojiLike:    q.EmojiLike.clone(db),
 		Face:         q.Face.clone(db),
 		Group:        q.Group.clone(db),
+		GroupContext: q.GroupContext.clone(db),
 		Image:        q.Image.clone(db),
 		ImgWhitelist: q.ImgWhitelist.clone(db),
 		Meme:         q.Meme.clone(db),
@@ -102,6 +107,7 @@ func (q *Query) ReplaceDB(db *gorm.DB) *Query {
 		EmojiLike:    q.EmojiLike.replaceDB(db),
 		Face:         q.Face.replaceDB(db),
 		Group:        q.Group.replaceDB(db),
+		GroupContext: q.GroupContext.replaceDB(db),
 		Image:        q.Image.replaceDB(db),
 		ImgWhitelist: q.ImgWhitelist.replaceDB(db),
 		Meme:         q.Meme.replaceDB(db),
@@ -115,6 +121,7 @@ type queryCtx struct {
 	EmojiLike    IEmojiLikeDo
 	Face         IFaceDo
 	Group        IGroupDo
+	GroupContext IGroupContextDo
 	Image        IImageDo
 	ImgWhitelist IImgWhitelistDo
 	Meme         IMemeDo
@@ -128,6 +135,7 @@ func (q *Query) WithContext(ctx context.Context) *queryCtx {
 		EmojiLike:    q.EmojiLike.WithContext(ctx),
 		Face:         q.Face.WithContext(ctx),
 		Group:        q.Group.WithContext(ctx),
+		GroupContext: q.GroupContext.WithContext(ctx),
 		Image:        q.Image.WithContext(ctx),
 		ImgWhitelist: q.ImgWhitelist.WithContext(ctx),
 		Meme:         q.Meme.WithContext(ctx),

@@ -31,6 +31,7 @@ func NewActionEcho() string { return "njk:" + rand.Text() }
 type pendingMessage struct {
 	GroupID    string
 	Message    string
+	Images     []PendingImage
 	SentAt     time.Time
 	ShouldSave bool
 }
@@ -51,6 +52,10 @@ type pendingRequests struct {
 // RegisterPending runs before writing to the socket so fast responses can match.
 // Requests that do not require persistence receive an echo without a pending entry.
 func (s *Service) RegisterPending(ctx context.Context, groupID, message string, sentAt time.Time, shouldSave bool) string {
+	return s.RegisterPendingWithImages(ctx, groupID, message, nil, sentAt, shouldSave)
+}
+
+func (s *Service) RegisterPendingWithImages(ctx context.Context, groupID, message string, images []PendingImage, sentAt time.Time, shouldSave bool) string {
 	echo := NewActionEcho()
 	if !shouldSave || ctx.Err() != nil {
 		return echo
@@ -58,8 +63,10 @@ func (s *Service) RegisterPending(ctx context.Context, groupID, message string, 
 	p := s.pending
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	copiedImages := make([]PendingImage, len(images))
+	copy(copiedImages, images)
 	request := &pendingRequest{
-		message:      pendingMessage{groupID, message, sentAt, true},
+		message:      pendingMessage{groupID, message, copiedImages, sentAt, true},
 		connectionID: connectionID(ctx),
 		expiresAt:    time.Now().Add(pendingRequestTimeout),
 	}

@@ -59,9 +59,6 @@ func (h *Handler) HandleGroupMessage(ctx context.Context, conn outboundWriter, c
 	}
 
 	match := h.service.MatchCommand(event.RawMessage)
-	if match == nil || (match.Key() != "send" && match.Key() != "send_json") {
-		h.service.SaveFacesFromGroupMessage(ctx, event)
-	}
 	if match == nil && h.service.MentionsBot(event.Message) {
 		match = h.service.NJKCommand()
 	}
@@ -138,7 +135,7 @@ func (h *Handler) executeActions(ctx context.Context, conn outboundWriter, clien
 			if segmentType == "" {
 				segmentType = napcat.SegmentTypeImage
 			}
-			if err := h.multiSendGroupImages(ctx, conn, action.GroupID, action.ImageURLs, segmentType); err != nil {
+			if err := h.multiSendGroupImages(ctx, conn, action, segmentType); err != nil {
 				log.Printf("【发送图片响应失败】%s - %v", clientAddr, err)
 			}
 		}
@@ -155,6 +152,9 @@ func (h *Handler) sendGroupText(ctx context.Context, conn outboundWriter, action
 	if !action.PreserveText {
 		message = utext.NormalizeOutboundText(message)
 		message = utext.EscapeCQAnimatedSummary(message)
+	}
+	if h.service.IsTestMode() {
+		message = "[test] " + message
 	}
 	req := napcat.SendGroupMsgRequest{
 		Action: "send_group_msg",

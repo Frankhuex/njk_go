@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"njk_go/internal/client/ai"
 	"njk_go/internal/client/bbh"
 	httpclient "njk_go/internal/client/http"
 	"njk_go/internal/client/imagegen"
@@ -19,6 +20,7 @@ import (
 
 type AICompleter interface {
 	Complete(ctx context.Context, systemPrompt string, userPrompt string, temperature *float64) (string, error)
+	CompleteMessages(ctx context.Context, messages []ai.ChatMessage, temperature *float64) (string, error)
 	CompleteMultimodal(ctx context.Context, systemPrompt string, text string, imageURLs []string, temperature *float64) (string, error)
 }
 
@@ -34,10 +36,12 @@ type Service struct {
 	commands       []compiledCommand
 	commandMap     map[commandKey]compiledCommand
 	pending        *pendingRequests
-	lastAIMu       sync.Mutex
-	lastAI         map[string]time.Time
-	memeInFlightMu sync.Mutex
-	memeInFlight   map[string]struct{}
+	lastAIMu        sync.Mutex
+	lastAI          map[string]time.Time
+	memeInFlightMu  sync.Mutex
+	memeInFlight    map[string]struct{}
+	contextUpdateMu sync.Mutex
+	contextLocks    map[string]*sync.Mutex
 }
 
 func NewService(cfg config.Config, store *pgstore.Store, aiClient AICompleter, freeAIClient AICompleter, imageGenClient *imagegen.Client, bbhClient *bbh.BBHClient) *Service {
@@ -56,6 +60,7 @@ func NewService(cfg config.Config, store *pgstore.Store, aiClient AICompleter, f
 		pending:        &pendingRequests{items: make(map[string]*pendingRequest)},
 		lastAI:         map[string]time.Time{},
 		memeInFlight:   map[string]struct{}{},
+		contextLocks:   map[string]*sync.Mutex{},
 	}
 	for _, def := range defs {
 		source := def.Pattern
@@ -86,6 +91,13 @@ func (s *Service) MentionsBot(message napcat.MessagePayload) bool {
 	return unapcat.MentionsUser(message, s.cfg.BotUserID)
 }
 
+func (s *Service) IsTestMode() bool {
+	return s != nil && s.cfg.TestMode
+}
+
 func (s *Service) ShouldRandomReply() bool {
+	if s.IsTestMode() {
+		return false
+	}
 	return urand.Float64() < 0.08
 }

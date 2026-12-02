@@ -160,6 +160,15 @@ func (s *Service) saveSelfMessage(ctx context.Context, pending *pendingMessage, 
 	if err := s.store.SaveMessage(ctx, record); err != nil {
 		return err
 	}
-	log.Printf("【bot回复入库成功】group=%s message=%s should_save=%t content=%q", groupID, messageID, pending.ShouldSave, text)
+	for _, img := range pending.Images {
+		if strings.TrimSpace(img.URL) == "" {
+			continue
+		}
+		if _, err := s.store.SaveImage(ctx, messageID, img.PHash, img.URL); err != nil {
+			log.Printf("【bot图片入库失败】group=%s message=%s url=%s err=%v", groupID, messageID, img.URL, err)
+			return err
+		}
+	}
+	log.Printf("【bot回复入库成功】group=%s message=%s should_save=%t images=%d content=%q", groupID, messageID, pending.ShouldSave, len(pending.Images), text)
 	return nil
 }

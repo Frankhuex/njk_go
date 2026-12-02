@@ -1,4 +1,4 @@
--- Only the nine backend tables are managed here. Existing unrelated tables are left untouched.
+-- Only the ten backend tables are managed here. Existing unrelated tables are left untouched.
 DO $$
 BEGIN
     IF current_database() <> 'njk' THEN
@@ -53,6 +53,9 @@ CREATE INDEX IF NOT EXISTS idx_message_sender_time
 
 CREATE INDEX IF NOT EXISTS idx_message_group_sender_time
     ON message (group_id, sender_id, "time");
+
+CREATE INDEX IF NOT EXISTS idx_message_text_trgm
+    ON message USING GIN (text gin_trgm_ops);
 
 CREATE TABLE IF NOT EXISTS at_user (
     id SERIAL PRIMARY KEY,
@@ -118,15 +121,27 @@ CREATE INDEX IF NOT EXISTS idx_meme_keywords
 
 CREATE TABLE IF NOT EXISTS face (
     face_id VARCHAR(30) PRIMARY KEY,
-    tags TEXT NULL
+    tags TEXT NULL,
+    describe TEXT NULL,
+    emoji_type SMALLINT NULL,
+    emoji_char VARCHAR(30) NULL,
+    qzone_code VARCHAR(30) NULL
 );
 
 ALTER TABLE face
-    ADD COLUMN IF NOT EXISTS tags TEXT NULL;
+    ADD COLUMN IF NOT EXISTS tags TEXT NULL,
+    ADD COLUMN IF NOT EXISTS describe TEXT NULL,
+    ADD COLUMN IF NOT EXISTS emoji_type SMALLINT NULL,
+    ADD COLUMN IF NOT EXISTS emoji_char VARCHAR(30) NULL,
+    ADD COLUMN IF NOT EXISTS qzone_code VARCHAR(30) NULL;
 
 -- Queries must use the same expression to use this index.
-CREATE INDEX IF NOT EXISTS idx_face_tags
-    ON face USING GIN (COALESCE(tags, '') gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS idx_face_keywords
+    ON face USING GIN ((
+        COALESCE(tags, '') || ' ' ||
+        COALESCE(describe, '') || ' ' ||
+        COALESCE(emoji_char, '')
+    ) gin_trgm_ops);
 
 CREATE TABLE IF NOT EXISTS emoji_like (
     id SERIAL PRIMARY KEY,
@@ -146,3 +161,12 @@ CREATE INDEX IF NOT EXISTS idx_emoji_like_face_id
 
 CREATE INDEX IF NOT EXISTS idx_emoji_like_message_user
     ON emoji_like (message_id, user_id);
+
+CREATE TABLE IF NOT EXISTS group_context (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    group_id VARCHAR(30) NOT NULL REFERENCES "group"(group_id) ON DELETE CASCADE,
+    version INTEGER NOT NULL,
+    content TEXT NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_group_context_group_version UNIQUE (group_id, version)
+);
