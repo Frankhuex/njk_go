@@ -33,6 +33,22 @@ func TestMatchCommandContextAndUpdateContext(t *testing.T) {
 	if len(match.Groups) < 2 || match.Groups[1] != "15" {
 		t.Fatalf("unexpected updatecontext15 groups: %#v", match.Groups)
 	}
+
+	match = svc.MatchCommand(".记一下 20")
+	if match == nil || match.Command.Key != commandUpdateContext {
+		t.Fatalf("expected .记一下 20 to match commandUpdateContext, got=%v", match)
+	}
+	if len(match.Groups) < 2 || match.Groups[1] != "20" {
+		t.Fatalf("unexpected .记一下 20 groups: %#v", match.Groups)
+	}
+
+	match = svc.MatchCommand(".记一下5")
+	if match == nil || match.Command.Key != commandUpdateContext {
+		t.Fatalf("expected .记一下5 to match commandUpdateContext, got=%v", match)
+	}
+	if len(match.Groups) < 2 || match.Groups[1] != "5" {
+		t.Fatalf("unexpected .记一下5 groups: %#v", match.Groups)
+	}
 }
 
 func TestBuildNJKSystemPromptWithMemory(t *testing.T) {
