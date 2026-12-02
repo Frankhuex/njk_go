@@ -27,9 +27,10 @@ type Config struct {
 	ImageGenModelName string
 	BBHBaseURL        string
 	MyURL             string
-	BotUserID         string
-	BotNickname       string
-	BannedUserIDs     map[string]struct{}
+	BotUserID     string
+	BotNickname   string
+	BannedUserIDs map[string]struct{}
+	TestMode      bool
 }
 
 func Load() (Config, error) {

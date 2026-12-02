@@ -153,6 +153,9 @@ func (h *Handler) sendGroupText(ctx context.Context, conn outboundWriter, action
 		message = utext.NormalizeOutboundText(message)
 		message = utext.EscapeCQAnimatedSummary(message)
 	}
+	if h.service.IsTestMode() {
+		message = "[test] " + message
+	}
 	req := napcat.SendGroupMsgRequest{
 		Action: "send_group_msg",
 		Params: napcat.SendGroupMsgParams{

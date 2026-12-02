@@ -111,9 +111,16 @@ func (s *Service) GenerateNJKReply(ctx context.Context, cmdCtx CommandContext) (
 	formattedHistory := formatStoredMessagesWithImages(history)
 	textHistory := strings.Join(formattedHistory, "\n")
 
+	var groupMemory string
+	if latestContext, ctxErr := s.store.LatestGroupContext(ctx, cmdCtx.GroupID); ctxErr != nil {
+		log.Printf("【NJK读取group_context失败】group=%s err=%v", cmdCtx.GroupID, ctxErr)
+	} else if latestContext != nil {
+		groupMemory = latestContext.Content
+	}
+
 	action := njkGateActionText
 	var memeKeywords []string
-	if decision, ok := s.decideNJKGate(ctx, cmdCtx.GroupID, textHistory); ok {
+	if decision, ok := s.decideNJKGate(ctx, cmdCtx.GroupID, textHistory, groupMemory); ok {
 		action = decision.Action
 		memeKeywords = decision.Keywords
 		log.Printf("【NJK门控决策】group=%s action=%s keywords=%v", cmdCtx.GroupID, action, memeKeywords)
@@ -133,7 +140,7 @@ func (s *Service) GenerateNJKReply(ctx context.Context, cmdCtx CommandContext) (
 			log.Printf("【NJK更多上文生效】group=%s initial=%d target=%d actual=%d", cmdCtx.GroupID, count, expandedCount, len(expandedHistory))
 			history = expandedHistory
 		}
-		return s.generateNJKTextReply(ctx, cmdCtx.GroupID, history, "")
+		return s.generateNJKTextReply(ctx, cmdCtx.GroupID, history, "", groupMemory)
 
 	case njkGateActionMeme:
 		if imageURL, phash, ok := s.pickMemeWithRandomFallback(ctx, cmdCtx.GroupID, memeKeywords); ok {
@@ -178,20 +185,16 @@ func (s *Service) GenerateNJKReply(ctx context.Context, cmdCtx CommandContext) (
 		return nil, nil
 
 	default:
-		return s.generateNJKTextReply(ctx, cmdCtx.GroupID, history, "")
+		return s.generateNJKTextReply(ctx, cmdCtx.GroupID, history, "", groupMemory)
 	}
 }
 
-func (s *Service) generateNJKTextReply(ctx context.Context, groupID string, history []pgstore.MessageWithImages, extraContextNote string) (*OutboundAction, error) {
+func (s *Service) generateNJKTextReply(ctx context.Context, groupID string, history []pgstore.MessageWithImages, extraContextNote string, groupMemory string) (*OutboundAction, error) {
 	command, err := s.aiCommand(commandNJK)
 	if err != nil {
 		return nil, err
 	}
-	if latestContext, ctxErr := s.store.LatestGroupContext(ctx, groupID); ctxErr != nil {
-		log.Printf("【NJK读取group_context失败】group=%s err=%v", groupID, ctxErr)
-	} else if latestContext != nil {
-		command.SystemPrompt = buildNJKSystemPromptWithMemory(command.SystemPrompt, latestContext.Content)
-	}
+	command.SystemPrompt = buildNJKSystemPromptWithMemory(command.SystemPrompt, groupMemory)
 	formattedHistory := formatStoredMessagesWithImages(history)
 	historyPrompt := strings.Join(formattedHistory, "\n")
 	if strings.TrimSpace(extraContextNote) != "" {

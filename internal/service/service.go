@@ -89,6 +89,13 @@ func (s *Service) MentionsBot(message napcat.MessagePayload) bool {
 	return unapcat.MentionsUser(message, s.cfg.BotUserID)
 }
 
+func (s *Service) IsTestMode() bool {
+	return s != nil && s.cfg.TestMode
+}
+
 func (s *Service) ShouldRandomReply() bool {
+	if s.IsTestMode() {
+		return false
+	}
 	return urand.Float64() < 0.08
 }

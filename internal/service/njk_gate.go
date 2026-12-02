@@ -85,18 +85,31 @@ func sanitizeMemeKeywords(rawKeywords []string) []string {
 	return result
 }
 
-func (s *Service) decideNJKGate(ctx context.Context, groupID string, textHistory string) (*njkGateDecision, bool) {
+func (s *Service) decideNJKGate(ctx context.Context, groupID string, textHistory string, memory string) (*njkGateDecision, bool) {
 	if s == nil || s.aiClient == nil {
 		log.Printf("【NJK门控跳过】group=%s reason=aiClient未配置", groupID)
 		return nil, false
 	}
-	return runNJKGateWithRetry(ctx, s.aiClient, groupID, textHistory, njkGateAttemptTimeout, njkGateMaxRetries)
+	systemPrompt := buildNJKSystemPromptWithMemory(njkGateSystemPrompt, memory)
+	return runNJKGateWithPromptAndRetry(ctx, s.aiClient, groupID, systemPrompt, textHistory, njkGateAttemptTimeout, njkGateMaxRetries)
 }
 
 func runNJKGateWithRetry(
 	ctx context.Context,
 	client AICompleter,
 	groupID string,
+	textHistory string,
+	timeout time.Duration,
+	maxRetries int,
+) (*njkGateDecision, bool) {
+	return runNJKGateWithPromptAndRetry(ctx, client, groupID, njkGateSystemPrompt, textHistory, timeout, maxRetries)
+}
+
+func runNJKGateWithPromptAndRetry(
+	ctx context.Context,
+	client AICompleter,
+	groupID string,
+	systemPrompt string,
 	textHistory string,
 	timeout time.Duration,
 	maxRetries int,
@@ -119,7 +132,7 @@ func runNJKGateWithRetry(
 		if timeout > 0 {
 			attemptCtx, cancel = context.WithTimeout(ctx, timeout)
 		}
-		raw, err := client.Complete(attemptCtx, njkGateSystemPrompt, textHistory, nil)
+		raw, err := client.Complete(attemptCtx, systemPrompt, textHistory, nil)
 		if cancel != nil {
 			cancel()
 		}

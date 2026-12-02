@@ -60,3 +60,17 @@ func TestBuildGroupContextUpdatePrompt(t *testing.T) {
 		t.Fatalf("unexpected prompt for existing context: %q", gotExisting)
 	}
 }
+
+func TestShouldRandomReplyRespectsTestMode(t *testing.T) {
+	svc := NewService(config.Config{
+		BotUserID:   "1558109748",
+		BotNickname: "你居垦",
+		TestMode:    true,
+	}, nil, nil, nil, nil, nil)
+
+	for i := 0; i < 200; i++ {
+		if svc.ShouldRandomReply() {
+			t.Fatal("expected ShouldRandomReply to be false when TestMode is true")
+		}
+	}
+}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"flag"
 	"log"
 
 	"njk_go/internal/client/ai"
@@ -14,10 +15,17 @@ import (
 )
 
 func main() {
+	testMode := flag.Bool("test", false, "测试模式：关闭随机 NJK 人格回复，保留关键词回复")
+	flag.Parse()
+
 	cfg, err := config.Load()
 	if err != nil {
 		log.Fatalf("配置加载失败: %v", err)
 		return
+	}
+	if *testMode {
+		cfg.TestMode = true
+		log.Printf("【测试模式】已关闭随机 NJK 人格回复，保留关键词回复，文本消息将附加 [test] 前缀")
 	}
 
 	store, err := pgstore.InitStore(cfg.DSN())
