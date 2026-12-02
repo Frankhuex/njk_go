@@ -54,6 +54,9 @@ CREATE INDEX IF NOT EXISTS idx_message_sender_time
 CREATE INDEX IF NOT EXISTS idx_message_group_sender_time
     ON message (group_id, sender_id, "time");
 
+CREATE INDEX IF NOT EXISTS idx_message_text_trgm
+    ON message USING GIN (text gin_trgm_ops);
+
 CREATE TABLE IF NOT EXISTS at_user (
     id SERIAL PRIMARY KEY,
     message_id VARCHAR(30) NOT NULL REFERENCES message(message_id) ON DELETE CASCADE,

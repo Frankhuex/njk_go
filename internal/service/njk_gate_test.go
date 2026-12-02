@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"njk_go/internal/client/ai"
 	"njk_go/internal/config"
 )
 
@@ -26,6 +27,15 @@ func (c *stubGateAIClient) Complete(ctx context.Context, systemPrompt string, us
 
 func (c *stubGateAIClient) CompleteMultimodal(ctx context.Context, systemPrompt string, text string, imageURLs []string, temperature *float64) (string, error) {
 	return "", errors.New("multimodal should not be called in gate")
+}
+
+func (c *stubGateAIClient) CompleteMessages(ctx context.Context, messages []ai.ChatMessage, temperature *float64) (string, error) {
+	idx := c.calls
+	c.calls++
+	if idx < len(c.responses) {
+		return c.responses[idx](ctx)
+	}
+	return "", errors.New("unexpected call")
 }
 
 func TestParseNJKGateDecision(t *testing.T) {

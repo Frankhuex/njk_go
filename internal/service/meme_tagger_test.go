@@ -28,6 +28,11 @@ func (s *stubMemeAIClient) Complete(ctx context.Context, systemPrompt string, us
 	return "", nil
 }
 
+func (s *stubMemeAIClient) CompleteMessages(ctx context.Context, messages []ai.ChatMessage, temperature *float64) (string, error) {
+	s.textCalls++
+	return "", nil
+}
+
 func (s *stubMemeAIClient) CompleteMultimodal(ctx context.Context, systemPrompt string, text string, imageURLs []string, temperature *float64) (string, error) {
 	idx := s.multimodalCalls
 	s.multimodalCalls++

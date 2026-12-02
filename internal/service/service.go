@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"njk_go/internal/client/ai"
 	"njk_go/internal/client/bbh"
 	httpclient "njk_go/internal/client/http"
 	"njk_go/internal/client/imagegen"
@@ -19,6 +20,7 @@ import (
 
 type AICompleter interface {
 	Complete(ctx context.Context, systemPrompt string, userPrompt string, temperature *float64) (string, error)
+	CompleteMessages(ctx context.Context, messages []ai.ChatMessage, temperature *float64) (string, error)
 	CompleteMultimodal(ctx context.Context, systemPrompt string, text string, imageURLs []string, temperature *float64) (string, error)
 }
 
