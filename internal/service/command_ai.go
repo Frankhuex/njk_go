@@ -114,11 +114,9 @@ func (s *Service) GenerateNJKReply(ctx context.Context, cmdCtx CommandContext) (
 	action := njkGateActionText
 	var memeKeywords []string
 	if decision, ok := s.decideNJKGate(ctx, cmdCtx.GroupID, textHistory); ok {
-		action = pickNJKGateAction(decision.Weights, func(total int) int {
-			return urand.Range(0, total-1)
-		})
-		memeKeywords = decision.MemeKeywords
-		log.Printf("【NJK门控决策】group=%s action=%s weights=%+v keywords=%v", cmdCtx.GroupID, action, decision.Weights, memeKeywords)
+		action = decision.Action
+		memeKeywords = decision.Keywords
+		log.Printf("【NJK门控决策】group=%s action=%s keywords=%v", cmdCtx.GroupID, action, memeKeywords)
 	}
 
 	switch action {
