@@ -17,6 +17,7 @@ const (
 	njkGateActionMeme        njkGateAction = "meme"
 	njkGateActionSendFace    njkGateAction = "send_face"
 	njkGateActionStickFace   njkGateAction = "stick_face"
+	njkGateActionMemory      njkGateAction = "memory"
 
 	njkInitialHistoryMin  = 10
 	njkInitialHistoryMax  = 30
@@ -27,15 +28,27 @@ const (
 	njkMemeTopK           = 5
 )
 
+type njkMemoryQuery struct {
+	Question  string   `json:"question"`
+	StartTime string   `json:"start_time"`
+	EndTime   string   `json:"end_time"`
+	QQIDs     []string `json:"qq_ids"`
+	Aliases   []string `json:"aliases"`
+	Keywords  []string `json:"keywords"`
+}
+
 type njkGateDecision struct {
-	Action       njkGateAction `json:"action"`
-	Keywords     []string      `json:"keywords"`
-	MemeKeywords []string      `json:"meme_keywords"`
+	Action       njkGateAction   `json:"action"`
+	Keywords     []string        `json:"keywords"`
+	MemeKeywords []string        `json:"meme_keywords"`
+	MemoryQuery  *njkMemoryQuery `json:"memory_query,omitempty"`
+	RawJSON      string          `json:"-"`
+	SystemPrompt string          `json:"-"`
 }
 
 func isValidNJKGateAction(action njkGateAction) bool {
 	switch action {
-	case njkGateActionText, njkGateActionMoreContext, njkGateActionMeme, njkGateActionSendFace, njkGateActionStickFace:
+	case njkGateActionText, njkGateActionMoreContext, njkGateActionMeme, njkGateActionSendFace, njkGateActionStickFace, njkGateActionMemory:
 		return true
 	default:
 		return false
@@ -64,6 +77,7 @@ func parseNJKGateDecision(raw string) (*njkGateDecision, error) {
 	}
 	decision.Keywords = sanitizeMemeKeywords(rawKeywords)
 	decision.MemeKeywords = decision.Keywords
+	decision.RawJSON = cleaned
 	return &decision, nil
 }
 
@@ -85,13 +99,22 @@ func sanitizeMemeKeywords(rawKeywords []string) []string {
 	return result
 }
 
+func buildNJKGateSystemPrompt(memory string, now time.Time) string {
+	base := njkGateSystemPrompt + fmt.Sprintf("\n\n当前时间：%s", now.Format("2006-01-02 15:04"))
+	return buildNJKSystemPromptWithMemory(base, memory)
+}
+
 func (s *Service) decideNJKGate(ctx context.Context, groupID string, textHistory string, memory string) (*njkGateDecision, bool) {
 	if s == nil || s.aiClient == nil {
 		log.Printf("【NJK门控跳过】group=%s reason=aiClient未配置", groupID)
 		return nil, false
 	}
-	systemPrompt := buildNJKSystemPromptWithMemory(njkGateSystemPrompt, memory)
-	return runNJKGateWithPromptAndRetry(ctx, s.aiClient, groupID, systemPrompt, textHistory, njkGateAttemptTimeout, njkGateMaxRetries)
+	systemPrompt := buildNJKGateSystemPrompt(memory, time.Now())
+	decision, ok := runNJKGateWithPromptAndRetry(ctx, s.aiClient, groupID, systemPrompt, textHistory, njkGateAttemptTimeout, njkGateMaxRetries)
+	if ok && decision != nil {
+		decision.SystemPrompt = systemPrompt
+	}
+	return decision, ok
 }
 
 func runNJKGateWithRetry(

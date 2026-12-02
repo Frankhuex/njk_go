@@ -120,13 +120,19 @@ func (s *Service) GenerateNJKReply(ctx context.Context, cmdCtx CommandContext) (
 
 	action := njkGateActionText
 	var memeKeywords []string
+	var gateDecision *njkGateDecision
 	if decision, ok := s.decideNJKGate(ctx, cmdCtx.GroupID, textHistory, groupMemory); ok {
+		gateDecision = decision
 		action = decision.Action
 		memeKeywords = decision.Keywords
 		log.Printf("【NJK门控决策】group=%s action=%s keywords=%v", cmdCtx.GroupID, action, memeKeywords)
 	}
 
 	switch action {
+	case njkGateActionMemory:
+		memoryNote, _ := s.resolveMemoryRecall(ctx, cmdCtx.GroupID, textHistory, gateDecision)
+		return s.generateNJKTextReply(ctx, cmdCtx.GroupID, history, memoryNote, groupMemory)
+
 	case njkGateActionMoreContext:
 		expandedMin := njkExpandedHistoryMin
 		if expandedMin <= count {
