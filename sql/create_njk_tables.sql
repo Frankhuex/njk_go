@@ -118,15 +118,27 @@ CREATE INDEX IF NOT EXISTS idx_meme_keywords
 
 CREATE TABLE IF NOT EXISTS face (
     face_id VARCHAR(30) PRIMARY KEY,
-    tags TEXT NULL
+    tags TEXT NULL,
+    describe TEXT NULL,
+    emoji_type SMALLINT NULL,
+    emoji_char VARCHAR(30) NULL,
+    qzone_code VARCHAR(30) NULL
 );
 
 ALTER TABLE face
-    ADD COLUMN IF NOT EXISTS tags TEXT NULL;
+    ADD COLUMN IF NOT EXISTS tags TEXT NULL,
+    ADD COLUMN IF NOT EXISTS describe TEXT NULL,
+    ADD COLUMN IF NOT EXISTS emoji_type SMALLINT NULL,
+    ADD COLUMN IF NOT EXISTS emoji_char VARCHAR(30) NULL,
+    ADD COLUMN IF NOT EXISTS qzone_code VARCHAR(30) NULL;
 
 -- Queries must use the same expression to use this index.
-CREATE INDEX IF NOT EXISTS idx_face_tags
-    ON face USING GIN (COALESCE(tags, '') gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS idx_face_keywords
+    ON face USING GIN ((
+        COALESCE(tags, '') || ' ' ||
+        COALESCE(describe, '') || ' ' ||
+        COALESCE(emoji_char, '')
+    ) gin_trgm_ops);
 
 CREATE TABLE IF NOT EXISTS emoji_like (
     id SERIAL PRIMARY KEY,

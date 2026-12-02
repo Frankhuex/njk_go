@@ -8,8 +8,12 @@ const TableNameFace = "face"
 
 // Face mapped from table <face>
 type Face struct {
-	FaceID string  `gorm:"column:face_id;primaryKey" json:"face_id"`
-	Tags   *string `gorm:"column:tags" json:"tags"`
+	FaceID    string  `gorm:"column:face_id;primaryKey" json:"face_id"`
+	Tags      *string `gorm:"column:tags" json:"tags"`
+	Describe  *string `gorm:"column:describe" json:"describe"`
+	EmojiType *int16  `gorm:"column:emoji_type" json:"emoji_type"`
+	EmojiChar *string `gorm:"column:emoji_char" json:"emoji_char"`
+	QzoneCode *string `gorm:"column:qzone_code" json:"qzone_code"`
 }
 
 // TableName Face's table name

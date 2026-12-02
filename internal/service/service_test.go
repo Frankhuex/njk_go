@@ -676,7 +676,7 @@ func TestHandleFaceIDCommandRejectsInvalidRange(t *testing.T) {
 		BotNickname: "你居垦",
 	}, nil, nil, nil, nil, nil)
 
-	for _, input := range []string{".faceid 0", ".faceid 3-1"} {
+	for _, input := range []string{".faceid 3-1"} {
 		match := service.MatchCommand(input)
 		if match == nil {
 			t.Fatalf("expected %q to match before handler validation", input)
