@@ -55,11 +55,11 @@ func TestBuildNJKSystemPromptWithMemory(t *testing.T) {
 	if got := buildNJKSystemPromptWithMemory("base", "   "); got != "base" {
 		t.Fatalf("expected unchanged base prompt for empty memory, got=%q", got)
 	}
-	if got := buildNJKSystemPromptWithMemory("", "群友喜欢打游戏"); got != "以下是你的记忆：\n群友喜欢打游戏" {
+	if got := buildNJKSystemPromptWithMemory("", "群友喜欢打游戏"); got != "以下是你目前记住的部分群聊背景（并非全部记忆）：\n群友喜欢打游戏" {
 		t.Fatalf("unexpected prompt when base is empty: %q", got)
 	}
 	got := buildNJKSystemPromptWithMemory("基础人设", "群友喜欢打游戏")
-	want := "基础人设\n\n以下是你的记忆：\n群友喜欢打游戏"
+	want := "基础人设\n\n以下是你目前记住的部分群聊背景（并非全部记忆）：\n群友喜欢打游戏"
 	if got != want {
 		t.Fatalf("unexpected merged prompt:\ngot:  %q\nwant: %q", got, want)
 	}

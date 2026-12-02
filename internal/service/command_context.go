@@ -32,7 +32,7 @@ func buildNJKSystemPromptWithMemory(baseSystemPrompt string, memory string) stri
 	if trimmedMemory == "" {
 		return baseSystemPrompt
 	}
-	memoryBlock := "以下是你的记忆：\n" + trimmedMemory
+	memoryBlock := "以下是你目前记住的部分群聊背景（并非全部记忆）：\n" + trimmedMemory
 	trimmedBase := strings.TrimSpace(baseSystemPrompt)
 	if trimmedBase == "" {
 		return memoryBlock
