@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"log"
 
 	"njk_go/internal/client/ai"
@@ -33,6 +34,10 @@ func main() {
 		imagegen.NewClient(cfg.ImageGenBaseURL, cfg.ImageGenAPIKey, cfg.ImageGenModelName),
 		bbh.NewClient(cfg.BBHBaseURL),
 	)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	botService.StartGroupContextScheduler(ctx)
 
 	server := ws.NewServer(cfg.ListenAddr, botService)
 	if err := server.ListenAndServe(); err != nil {

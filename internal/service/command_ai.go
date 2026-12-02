@@ -187,6 +187,11 @@ func (s *Service) generateNJKTextReply(ctx context.Context, groupID string, hist
 	if err != nil {
 		return nil, err
 	}
+	if latestContext, ctxErr := s.store.LatestGroupContext(ctx, groupID); ctxErr != nil {
+		log.Printf("【NJK读取group_context失败】group=%s err=%v", groupID, ctxErr)
+	} else if latestContext != nil {
+		command.SystemPrompt = buildNJKSystemPromptWithMemory(command.SystemPrompt, latestContext.Content)
+	}
 	formattedHistory := formatStoredMessagesWithImages(history)
 	historyPrompt := strings.Join(formattedHistory, "\n")
 	if strings.TrimSpace(extraContextNote) != "" {

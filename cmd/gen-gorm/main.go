@@ -30,7 +30,7 @@ func main() {
 	g.UseDB(db)
 	// Only generate the tables used by the backend, regardless of other tables in the database.
 	for _, table := range []string{
-		"at_user", "emoji_like", "face", "group",
+		"at_user", "emoji_like", "face", "group", "group_context",
 		"image", "img_whitelist", "meme", "message", "user",
 	} {
 		g.ApplyBasic(g.GenerateModel(table))

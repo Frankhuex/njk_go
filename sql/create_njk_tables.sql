@@ -1,4 +1,4 @@
--- Only the nine backend tables are managed here. Existing unrelated tables are left untouched.
+-- Only the ten backend tables are managed here. Existing unrelated tables are left untouched.
 DO $$
 BEGIN
     IF current_database() <> 'njk' THEN
@@ -158,3 +158,12 @@ CREATE INDEX IF NOT EXISTS idx_emoji_like_face_id
 
 CREATE INDEX IF NOT EXISTS idx_emoji_like_message_user
     ON emoji_like (message_id, user_id);
+
+CREATE TABLE IF NOT EXISTS group_context (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    group_id VARCHAR(30) NOT NULL REFERENCES "group"(group_id) ON DELETE CASCADE,
+    version INTEGER NOT NULL,
+    content TEXT NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_group_context_group_version UNIQUE (group_id, version)
+);

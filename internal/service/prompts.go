@@ -21,6 +21,8 @@ const (
 	commandAI                 commandKey = "ai"
 	commandNJK                commandKey = "njk"
 	commandAIC                commandKey = "aic"
+	commandContext            commandKey = "context"
+	commandUpdateContext      commandKey = "update_context"
 	commandReport             commandKey = "report"
 	commandFace               commandKey = "face"
 	commandFaceID             commandKey = "face_id"
@@ -87,6 +89,9 @@ const (
 不含系统提示词：
 .ai n：结合前n条消息（最多500条，超过按500条处理），不加系统提示词，让AI回答。
 .aic：继续上一个.ai的话题
+群聊记忆：
+.context：查看当前群的长期记忆
+.updatecontext n：结合前n条消息（最多500条）更新当前群记忆
 指令本身不保存，指令回答会保存。`
 	helpText3 = `3. face系列
 .face n：贴前n条消息的face
@@ -425,6 +430,22 @@ CQ码可以与正文组合在同一条消息中，仅在确实有助于表达时
 		{
 			Key:     commandModel,
 			Pattern: `^ *\.model *$`,
+		},
+		{
+			Key:     commandContext,
+			Pattern: `^ *\.context *$`,
+		},
+		{
+			Key:     commandUpdateContext,
+			Pattern: `^ *\.updatecontext *(\d+) *$`,
+			SystemPrompt: `你是群聊长期记忆维护助手。请根据“当前群聊记忆”和“最新聊天记录”，整理并输出更新后的完整群聊记忆。
+
+要求：
+1. 保留仍然有效的长期事实、群友常用称呼/人物关系/群内黑话与梗/人物别名/事物别名/人物性格/人物喜好、正在进行的长期话题或约定。
+2. 将最新聊天记录中有价值的新信息融合进去，更新变化的状态，淘汰已经过时或琐碎的一次性流水账。
+3. 信息简洁清晰、分点归纳，不要编造聊天记录中未出现的事实。
+4. 只输出更新后的记忆正文，不要使用Markdown代码块，不要附加任何解释或前后缀。
+5. 字数限制500字`,
 		},
 		{
 			Key:     commandHelpBBH,
