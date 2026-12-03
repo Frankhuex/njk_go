@@ -125,7 +125,7 @@ func (s *Service) GenerateNJKReply(ctx context.Context, cmdCtx CommandContext) (
 		gateDecision = decision
 		action = decision.Action
 		memeKeywords = decision.Keywords
-		log.Printf("【NJK门控决策】group=%s action=%s keywords=%v", cmdCtx.GroupID, action, memeKeywords)
+		log.Printf("【NJK门控决策】group=%s action=%s keywords=%v message_id=%s", cmdCtx.GroupID, action, memeKeywords, decision.MessageID)
 	}
 
 	switch action {
@@ -173,7 +173,11 @@ func (s *Service) GenerateNJKReply(ctx context.Context, cmdCtx CommandContext) (
 
 	case njkGateActionStickFace:
 		if faceID, ok := s.pickFaceIDWithRandomFallback(ctx, cmdCtx.GroupID, memeKeywords); ok {
-			if cmdCtx.MessageID == "" {
+			targetMessageID := strings.TrimSpace(cmdCtx.MessageID)
+			if gateDecision != nil && strings.TrimSpace(gateDecision.MessageID) != "" {
+				targetMessageID = strings.TrimSpace(gateDecision.MessageID)
+			}
+			if targetMessageID == "" {
 				log.Printf("【NJK贴表情缺少message_id，改发face】group=%s face_id=%s", cmdCtx.GroupID, faceID)
 				return &OutboundAction{
 					GroupID:    cmdCtx.GroupID,
@@ -183,7 +187,7 @@ func (s *Service) GenerateNJKReply(ctx context.Context, cmdCtx CommandContext) (
 			}
 			return &OutboundAction{
 				GroupID:            cmdCtx.GroupID,
-				EmojiLikeMessageID: cmdCtx.MessageID,
+				EmojiLikeMessageID: targetMessageID,
 				EmojiLikeIDs:       []string{faceID},
 			}, nil
 		}

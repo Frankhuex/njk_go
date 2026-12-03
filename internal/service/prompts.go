@@ -71,7 +71,7 @@ type commandDef struct {
 }
 
 const (
-	helpText0 = `NJKv3.1.2指令帮助
+	helpText0 = `NJKv3.1.3指令帮助
 注：以下指令未说明均不保存回答。
 .help n：查看第n条指令内容
 1. 你居垦人格回复
@@ -122,7 +122,7 @@ const (
 - "more_context"：当前消息片段信息不足、话题前情不明，需要往前读更多聊天记录后再用文字回复。
 - "meme"：当前语境很适合直接发一张图片表情包回应（如无语、震惊、嘲笑、赞同、摆烂、玩梗等）。
 - "send_face"：当前语境适合直接单发一个 QQ 系统小黄脸表情回应。
-- "stick_face"：当前语境适合直接给最新消息贴一个 QQ 系统表情回应（不发新消息）。
+- "stick_face"：当前语境适合直接给某条消息贴一个 QQ 系统表情回应（不发新消息）。
 - "memory"：仅当对话明确涉及过去的具体事件、原话或细节，且当前聊天记录与已有记忆都无法回答时，才选择此项检索历史聊天原文（日常闲聊请优先选择其他动作）。
 
 输出要求：
@@ -131,17 +131,18 @@ const (
    - 若群友明确向你（你居垦/NJK）提出具体动作要求，优先满足（如要求贴表情/贴face选 "stick_face"，要求发小黄脸选 "send_face"，要求发表情包选 "meme"，要求查历史原话选 "memory"）；若不是对你提出的要求则按正常语境判断。
    - 若群友在认真提问或需要文字答复，优先选 "text"（信息不足选 "more_context" 或 "memory"），不要用 "meme" 或 "stick_face" 敷衍。
 3. 当 "action" 为 "meme"、"send_face" 或 "stick_face" 时，"keywords" 提供 2 到 5 个简短的中文、英文或符号关键词；其他动作时可输出空数组 []。
-4. 仅当 "action" 为 "memory" 时，填写 "memory_query" 对象：
+4. 当 "action" 为 "stick_face" 时，必须填写 "message_id"，值为要贴表情的目标消息 ID（取自聊天记录中的消息 ID）；其他动作时可留空 ""。
+5. 仅当 "action" 为 "memory" 时，填写 "memory_query" 对象：
    - "question"：必填，需要从历史记录中查证的具体问题。
    - "start_time" / "end_time"：可选，时间范围，格式为 "YYYY-MM-DD HH:00" 或 "YYYY-MM-DD"，不确定可留空 ""。
    - "qq_ids"：可选，待查人物的 QQ 号数组（可参考已有记忆）。
    - "aliases"：可选，待查人物的昵称/别名数组。
    - "keywords"：可选，正文关键词数组。
    时间、人物（qq_ids/aliases）、关键词三个维度各自均可留空，不确定不要硬填。
-5. 若后续用户消息为系统返回的历史查询结果，则不再输出 JSON，直接用纯文本简明回答你刚才提出的问题。
+6. 若后续用户消息为系统返回的历史查询结果，则不再输出 JSON，直接用纯文本简明回答你刚才提出的问题。
 
 输出格式（仅示意结构，请根据实际对话填入真实决策）：
-{"action":"<text|more_context|meme|send_face|stick_face|memory>","keywords":["<关键词1>"],"memory_query":{"question":"<问题>","start_time":"","end_time":"","qq_ids":[],"aliases":[],"keywords":[]}}`
+{"action":"<text|more_context|meme|send_face|stick_face|memory>","keywords":["<关键词1>"],"message_id":"<目标消息ID>","memory_query":{"question":"<问题>","start_time":"","end_time":"","qq_ids":[],"aliases":[],"keywords":[]}}`
 )
 
 var (

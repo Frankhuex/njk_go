@@ -41,6 +41,7 @@ type njkGateDecision struct {
 	Action       njkGateAction   `json:"action"`
 	Keywords     []string        `json:"keywords"`
 	MemeKeywords []string        `json:"meme_keywords"`
+	MessageID    string          `json:"message_id"`
 	MemoryQuery  *njkMemoryQuery `json:"memory_query,omitempty"`
 	RawJSON      string          `json:"-"`
 	SystemPrompt string          `json:"-"`
@@ -61,12 +62,24 @@ func parseNJKGateDecision(raw string) (*njkGateDecision, error) {
 		return nil, fmt.Errorf("empty gate response")
 	}
 
-	var decision njkGateDecision
-	if err := json.Unmarshal([]byte(cleaned), &decision); err != nil {
+	var rawDecision struct {
+		Action       njkGateAction   `json:"action"`
+		Keywords     []string        `json:"keywords"`
+		MemeKeywords []string        `json:"meme_keywords"`
+		MessageID    json.RawMessage `json:"message_id"`
+		MemoryQuery  *njkMemoryQuery `json:"memory_query,omitempty"`
+	}
+	if err := json.Unmarshal([]byte(cleaned), &rawDecision); err != nil {
 		return nil, fmt.Errorf("unmarshal gate decision: %w", err)
 	}
 
-	decision.Action = njkGateAction(strings.ToLower(strings.TrimSpace(string(decision.Action))))
+	decision := njkGateDecision{
+		Action:       njkGateAction(strings.ToLower(strings.TrimSpace(string(rawDecision.Action)))),
+		Keywords:     rawDecision.Keywords,
+		MemeKeywords: rawDecision.MemeKeywords,
+		MessageID:    parseGateMessageID(rawDecision.MessageID),
+		MemoryQuery:  rawDecision.MemoryQuery,
+	}
 	if !isValidNJKGateAction(decision.Action) {
 		return nil, fmt.Errorf("invalid gate action=%q", decision.Action)
 	}
@@ -79,6 +92,22 @@ func parseNJKGateDecision(raw string) (*njkGateDecision, error) {
 	decision.MemeKeywords = decision.Keywords
 	decision.RawJSON = cleaned
 	return &decision, nil
+}
+
+func parseGateMessageID(raw json.RawMessage) string {
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" || trimmed == "null" {
+		return ""
+	}
+	var asString string
+	if err := json.Unmarshal(raw, &asString); err == nil {
+		return strings.TrimSpace(asString)
+	}
+	var asNumber json.Number
+	if err := json.Unmarshal(raw, &asNumber); err == nil {
+		return strings.TrimSpace(asNumber.String())
+	}
+	return ""
 }
 
 func sanitizeMemeKeywords(rawKeywords []string) []string {
