@@ -71,10 +71,14 @@ func TestHandleServerCommand(t *testing.T) {
 		return serverStatus{
 			CPUPercent:  23.44,
 			MemPercent:  61.82,
+			MemUsed:     10 * 1024 * 1024 * 1024,
+			MemTotal:    16 * 1024 * 1024 * 1024,
 			DiskPercent: 48.21,
+			DiskUsed:    48 * 1024 * 1024 * 1024,
+			DiskTotal:   100 * 1024 * 1024 * 1024,
 			TopProcesses: []serverProcessUsage{
-				{Name: "postgres", Count: 4, MemPercent: 18.5},
-				{Name: "njk_go", Count: 1, MemPercent: 6.4},
+				{Name: "postgres", Count: 4, MemPercent: 18.5, MemBytes: 3 * 1024 * 1024 * 1024},
+				{Name: "njk_go", Count: 1, MemPercent: 6.4, MemBytes: 512 * 1024 * 1024},
 			},
 		}, nil
 	}
@@ -92,12 +96,12 @@ func TestHandleServerCommand(t *testing.T) {
 	want := strings.Join([]string{
 		"服务器状态",
 		"CPU占用率：23.4%",
-		"内存占用率：61.8%",
-		"磁盘占用率：48.2%",
+		"内存占用率：61.8% (10.0G / 16.0G)",
+		"磁盘占用率：48.2% (48.0G / 100.0G)",
 		"",
 		"内存占用前十进程：",
-		"1. postgres (4)  18.5%",
-		"2. njk_go  6.4%",
+		"1. postgres (4)  18.5% (3.0G)",
+		"2. njk_go  6.4% (512.0M)",
 	}, "\n")
 	if action.Message != want {
 		t.Fatalf("unexpected output:\ngot:\n%s\nwant:\n%s", action.Message, want)
@@ -122,5 +126,66 @@ func TestHandleServerCommandError(t *testing.T) {
 	}
 	if action == nil || !strings.Contains(action.Message, "获取服务器状态失败：boom") {
 		t.Fatalf("unexpected error output: %+v", action)
+	}
+}
+
+func TestResolveProcessLabel(t *testing.T) {
+	tests := []struct {
+		name          string
+		procName      string
+		cmdline       []string
+		containerName string
+		want          string
+	}{
+		{
+			name:          "java jar in docker",
+			procName:      "java",
+			cmdline:       []string{"java", "-Xmx2G", "-jar", "/srv/mc/paper-1.21.jar", "nogui"},
+			containerName: "mc-server",
+			want:          "java:paper-1.21.jar [mc-server]",
+		},
+		{
+			name:     "java main class",
+			procName: "java",
+			cmdline:  []string{"java", "-cp", "/app/lib/*", "org.apache.catalina.startup.Bootstrap", "start"},
+			want:     "java:Bootstrap",
+		},
+		{
+			name:          "python script",
+			procName:      "python3",
+			cmdline:       []string{"python3", "-u", "/opt/bot/main.py"},
+			containerName: "worker",
+			want:          "python3:main.py [worker]",
+		},
+		{
+			name:          "postgres in docker",
+			procName:      "postgres",
+			cmdline:       []string{"postgres", "-D", "/var/lib/postgresql/data"},
+			containerName: "njk-postgres",
+			want:          "postgres [njk-postgres]",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := resolveProcessLabel(tc.procName, tc.cmdline, tc.containerName)
+			if got != tc.want {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestParseContainerIDAndDockerPS(t *testing.T) {
+	cgroupV2 := "0::/system.slice/docker-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.scope\n"
+	cid := parseContainerIDFromCgroup(cgroupV2)
+	wantID := "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	if cid != wantID {
+		t.Fatalf("got container id %q, want %q", cid, wantID)
+	}
+
+	names := parseDockerPSOutput(wantID + "\tnapcat\n")
+	if names[wantID] != "napcat" || names[wantID[:12]] != "napcat" {
+		t.Fatalf("unexpected docker ps map: %+v", names)
 	}
 }
