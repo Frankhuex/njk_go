@@ -173,6 +173,10 @@ func (s *Service) buildCommandHandler(key commandKey) commandHandler {
 		return func(ctx context.Context, cmdCtx CommandContext, match CommandMatch) (*OutboundAction, error) {
 			return s.handleServerCommand(ctx, cmdCtx.GroupID)
 		}
+	case commandIP:
+		return func(ctx context.Context, cmdCtx CommandContext, match CommandMatch) (*OutboundAction, error) {
+			return s.handleIPCommand(ctx, cmdCtx.GroupID)
+		}
 	case commandHelpBBH:
 		return func(ctx context.Context, cmdCtx CommandContext, match CommandMatch) (*OutboundAction, error) {
 			return simpleOutbound(cmdCtx.GroupID, helpBBHText), nil

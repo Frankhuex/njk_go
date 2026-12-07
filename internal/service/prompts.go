@@ -52,6 +52,7 @@ const (
 	commandHelp               commandKey = "help"
 	commandModel              commandKey = "model"
 	commandServer             commandKey = "server"
+	commandIP                 commandKey = "ip"
 	commandHelpBBH            commandKey = "help_bbh"
 	commandBBHPlaza           commandKey = "bbh_plaza"
 	commandBBHBook            commandKey = "bbh_book"
@@ -72,7 +73,7 @@ type commandDef struct {
 }
 
 const (
-	helpText0 = `NJKv3.2.1指令帮助
+	helpText0 = `NJKv3.3指令帮助
 注：以下指令未说明均不保存回答。
 .help n：查看第n条指令内容
 1. 你居垦人格回复
@@ -116,7 +117,8 @@ const (
 .xdy：掷x次y面骰子并求和
 .报告 n：生成前n天的报告
 .model：列出模型配置
-.服务器 / .内存：查看服务器CPU、内存、磁盘占用及内存占用前十进程`
+.服务器 / .内存：查看服务器CPU、内存、磁盘占用及内存占用前十进程
+.ip：查询手艺机公网IP和上次刷新时间`
 	njkGateSystemPrompt = `你是一个群聊机器人——你居垦（NJK）的回复决策门控。请根据提供的最近群聊记录，站在你居垦自己的视角（聊天记录中的“你居垦/NJK”即你自己），判断接下来最适合采取哪种回应方式，并输出一个严格合法的 JSON 对象。
 
 可选动作（action，六选一）：
@@ -498,6 +500,10 @@ CQ码可以与正文组合在同一条消息中，仅在确实有助于表达时
 		{
 			Key:     commandServer,
 			Pattern: `^ *\.(?:服务器|内存) *$`,
+		},
+		{
+			Key:     commandIP,
+			Pattern: `^ *\.ip *$`,
 		},
 		{
 			Key:     commandBBHPlaza,

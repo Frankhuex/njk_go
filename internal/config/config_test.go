@@ -125,6 +125,41 @@ func TestLoadUsesDefaultMyURL(t *testing.T) {
 	}
 }
 
+func TestLoadUsesDefaultIPURL(t *testing.T) {
+	previous := os.Getenv("IP_URL")
+	t.Cleanup(func() {
+		if previous == "" {
+			_ = os.Unsetenv("IP_URL")
+			return
+		}
+		_ = os.Setenv("IP_URL", previous)
+	})
+
+	if err := os.Unsetenv("IP_URL"); err != nil {
+		t.Fatalf("unsetenv failed: %v", err)
+	}
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("load failed: %v", err)
+	}
+	if cfg.IPURL != "http://localhost:30000/api/ip" {
+		t.Fatalf("unexpected ip url: %s", cfg.IPURL)
+	}
+}
+
+func TestLoadUsesIPURLFromEnv(t *testing.T) {
+	t.Setenv("IP_URL", "http://127.0.0.1:30000/api/ip")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("load failed: %v", err)
+	}
+	if cfg.IPURL != "http://127.0.0.1:30000/api/ip" {
+		t.Fatalf("unexpected ip url: %s", cfg.IPURL)
+	}
+}
+
 func TestLoadTrimsTrailingSlashFromMyURL(t *testing.T) {
 	previous := os.Getenv("MY_URL")
 	t.Cleanup(func() {

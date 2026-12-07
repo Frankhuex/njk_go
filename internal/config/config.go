@@ -27,10 +27,11 @@ type Config struct {
 	ImageGenModelName string
 	BBHBaseURL        string
 	MyURL             string
-	BotUserID     string
-	BotNickname   string
-	BannedUserIDs map[string]struct{}
-	TestMode      bool
+	IPURL             string
+	BotUserID         string
+	BotNickname       string
+	BannedUserIDs     map[string]struct{}
+	TestMode          bool
 }
 
 func Load() (Config, error) {
@@ -64,6 +65,7 @@ func Load() (Config, error) {
 		ImageGenModelName: value("IMAGE_GEN_MODEL_NAME", values, ""),
 		BBHBaseURL:        strings.TrimRight(value("BBH_BASE_URL", values, ""), "/"),
 		MyURL:             strings.TrimRight(value("MY_URL", values, "http://localhost:11003"), "/"),
+		IPURL:             value("IP_URL", values, "http://localhost:30000/api/ip"),
 		BotUserID:         value("BOT_USER_ID", values, ""),
 		BotNickname:       value("BOT_NICKNAME", values, "你居垦"),
 	}
