@@ -92,7 +92,7 @@ func (h *Handler) HandleGroupMessage(ctx context.Context, conn outboundWriter, c
 		} else if action != nil {
 			actions = append(actions, *action)
 		}
-	} else if h.service.ShouldRandomReply() {
+	} else if h.service.ShouldRandomReply(groupID) {
 		action, err := h.service.GenerateNJKReply(ctx, cmdCtx)
 		if err != nil {
 			log.Printf("【随机发言失败】%s - %v", clientAddr, err)

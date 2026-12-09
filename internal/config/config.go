@@ -10,28 +10,29 @@ import (
 )
 
 type Config struct {
-	ListenAddr        string
-	DBHost            string
-	DBPort            int
-	DBUser            string
-	DBPassword        string
-	DBName            string
-	APIKey            string
-	BaseURL           string
-	ModelName         string
-	FreeModelAPIKey   string
-	FreeModelBaseURL  string
-	FreeModelName     string
-	ImageGenAPIKey    string
-	ImageGenBaseURL   string
-	ImageGenModelName string
-	BBHBaseURL        string
-	MyURL             string
-	IPURL             string
-	BotUserID         string
-	BotNickname       string
-	BannedUserIDs     map[string]struct{}
-	TestMode          bool
+	ListenAddr              string
+	DBHost                  string
+	DBPort                  int
+	DBUser                  string
+	DBPassword              string
+	DBName                  string
+	APIKey                  string
+	BaseURL                 string
+	ModelName               string
+	FreeModelAPIKey         string
+	FreeModelBaseURL        string
+	FreeModelName           string
+	ImageGenAPIKey          string
+	ImageGenBaseURL         string
+	ImageGenModelName       string
+	BBHBaseURL              string
+	MyURL                   string
+	IPURL                   string
+	BotUserID               string
+	BotNickname             string
+	BannedUserIDs           map[string]struct{}
+	ProbabilityZeroGroupIDs map[string]struct{}
+	TestMode                bool
 }
 
 func Load() (Config, error) {
@@ -76,6 +77,7 @@ func Load() (Config, error) {
 	}
 	cfg.DBPort = port
 	cfg.BannedUserIDs = parseIDSet(value("BANNED_USER_IDS", values, ""))
+	cfg.ProbabilityZeroGroupIDs = parseIDSet(value("PROBABILITY_ZERO_GROUP_IDS", values, ""))
 
 	return cfg, nil
 }

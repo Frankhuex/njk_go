@@ -25,17 +25,17 @@ type AICompleter interface {
 }
 
 type Service struct {
-	cfg            config.Config
-	store          *pgstore.Store
-	aiClient       AICompleter
-	freeAIClient   AICompleter
-	imageGenClient *imagegen.Client
-	bbhClient      *bbh.BBHClient
-	httpClient     *httpclient.HttpClient
-	imageStore     *imagestore.ImageStoreClient
-	commands       []compiledCommand
-	commandMap     map[commandKey]compiledCommand
-	pending        *pendingRequests
+	cfg             config.Config
+	store           *pgstore.Store
+	aiClient        AICompleter
+	freeAIClient    AICompleter
+	imageGenClient  *imagegen.Client
+	bbhClient       *bbh.BBHClient
+	httpClient      *httpclient.HttpClient
+	imageStore      *imagestore.ImageStoreClient
+	commands        []compiledCommand
+	commandMap      map[commandKey]compiledCommand
+	pending         *pendingRequests
 	lastAIMu        sync.Mutex
 	lastAI          map[string]time.Time
 	memeInFlightMu  sync.Mutex
@@ -95,8 +95,11 @@ func (s *Service) IsTestMode() bool {
 	return s != nil && s.cfg.TestMode
 }
 
-func (s *Service) ShouldRandomReply() bool {
+func (s *Service) ShouldRandomReply(groupID string) bool {
 	if s.IsTestMode() {
+		return false
+	}
+	if _, exists := s.cfg.ProbabilityZeroGroupIDs[groupID]; exists {
 		return false
 	}
 	return urand.Float64() < 0.08

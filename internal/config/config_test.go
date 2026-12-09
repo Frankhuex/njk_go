@@ -88,6 +88,23 @@ func TestLoadUsesEmptyDefaultsForBotAndGroupConfig(t *testing.T) {
 	}
 }
 
+func TestLoadParsesProbabilityZeroGroupIDs(t *testing.T) {
+	t.Setenv("PROBABILITY_ZERO_GROUP_IDS", "111111, 222222")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("load failed: %v", err)
+	}
+	if len(cfg.ProbabilityZeroGroupIDs) != 2 {
+		t.Fatalf("expected 2 group ids, got: %v", cfg.ProbabilityZeroGroupIDs)
+	}
+	for _, id := range []string{"111111", "222222"} {
+		if _, ok := cfg.ProbabilityZeroGroupIDs[id]; !ok {
+			t.Fatalf("expected group id %s in set", id)
+		}
+	}
+}
+
 func TestNormalizeListenAddr(t *testing.T) {
 	cases := map[string]string{
 		"":             ":11003",

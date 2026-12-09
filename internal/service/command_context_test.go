@@ -85,8 +85,22 @@ func TestShouldRandomReplyRespectsTestMode(t *testing.T) {
 	}, nil, nil, nil, nil, nil)
 
 	for i := 0; i < 200; i++ {
-		if svc.ShouldRandomReply() {
+		if svc.ShouldRandomReply("123456") {
 			t.Fatal("expected ShouldRandomReply to be false when TestMode is true")
+		}
+	}
+}
+
+func TestShouldRandomReplyRespectsProbabilityZeroGroupIDs(t *testing.T) {
+	svc := NewService(config.Config{
+		BotUserID:               "1558109748",
+		BotNickname:             "你居垦",
+		ProbabilityZeroGroupIDs: map[string]struct{}{"123456": {}},
+	}, nil, nil, nil, nil, nil)
+
+	for i := 0; i < 2000; i++ {
+		if svc.ShouldRandomReply("123456") {
+			t.Fatal("expected ShouldRandomReply to be false for probability zero group")
 		}
 	}
 }
