@@ -11,7 +11,7 @@ import (
 	"njk_go/internal/client/pgstore"
 )
 
-const groupContextUpdateInterval = 30 * time.Minute
+const groupContextUpdateInterval = 180 * time.Minute
 
 func (s *Service) groupContextLock(groupID string) *sync.Mutex {
 	s.contextUpdateMu.Lock()
