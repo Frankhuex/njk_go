@@ -86,18 +86,26 @@ func (s *Service) handleFaceID(ctx context.Context, groupID string, messageID st
 		idStr := faceIDs[0]
 		face, ok := faceMap[idStr]
 		if !ok {
-			face = model.Face{FaceID: idStr}
+			return simpleOutbound(groupID, fmt.Sprintf("face %s 不存在", idStr)), nil
 		}
 		msg = formatFaceWithMetaCQ(face)
 	} else {
 		faces := make([]model.Face, 0, len(faceIDs))
+		foundEmojiIDs := make([]string, 0, min(len(faceIDs), maxFaceStickers))
 		for _, idStr := range faceIDs {
 			face, ok := faceMap[idStr]
 			if !ok {
-				face = model.Face{FaceID: idStr}
+				continue
 			}
 			faces = append(faces, face)
+			if len(foundEmojiIDs) < maxFaceStickers {
+				foundEmojiIDs = append(foundEmojiIDs, idStr)
+			}
 		}
+		if len(faces) == 0 {
+			return simpleOutbound(groupID, fmt.Sprintf("face %d-%d 不存在", left, right)), nil
+		}
+		emojiIDs = foundEmojiIDs
 		msg = formatFacesWithTagsCQ(faces)
 	}
 
