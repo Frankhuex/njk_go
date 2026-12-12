@@ -59,6 +59,9 @@ func (h *Handler) HandleGroupMessage(ctx context.Context, conn outboundWriter, c
 	}
 
 	match := h.service.MatchCommand(event.RawMessage)
+	if match == nil || (match.Key() != "send" && match.Key() != "send_json") {
+		h.service.SaveFacesFromGroupMessage(ctx, event)
+	}
 	if match == nil && h.service.MentionsBot(event.Message) {
 		match = h.service.NJKCommand()
 	}

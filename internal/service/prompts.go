@@ -73,7 +73,7 @@ type commandDef struct {
 }
 
 const (
-	helpText0 = `NJKv3.3.3指令帮助
+	helpText0 = `NJKv3.4.1指令帮助
 注：以下指令未说明均不保存回答。
 .help n：查看第n条指令内容
 1. 你居垦人格回复

@@ -111,25 +111,42 @@ func (s *Store) SaveAtUser(ctx context.Context, messageID string, userID string)
 	}).Error
 }
 
-func (s *Store) SaveEmojiLike(ctx context.Context, messageID string, userID string, faceID string) (bool, error) {
-	if messageID == "" || userID == "" || faceID == "" {
+func (s *Store) UpsertFace(ctx context.Context, faceID string) error {
+	if faceID == "" {
+		return nil
+	}
+	return s.db.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&model.Face{
+		FaceID: faceID,
+	}).Error
+}
+
+func (s *Store) MessageExists(ctx context.Context, messageID string) (bool, error) {
+	if messageID == "" {
 		return false, nil
 	}
 	var count int64
-	if err := s.db.WithContext(ctx).Model(&model.Face{}).Where("face_id = ?", faceID).Count(&count).Error; err != nil {
+	if err := s.db.WithContext(ctx).Model(&model.Message{}).Where("message_id = ?", messageID).Count(&count).Error; err != nil {
 		return false, err
 	}
-	if count == 0 {
-		return false, nil
+	return count > 0, nil
+}
+
+func (s *Store) SaveEmojiLike(ctx context.Context, messageID string, userID string, faceID string) error {
+	if messageID == "" || userID == "" || faceID == "" {
+		return nil
 	}
-	if err := s.db.WithContext(ctx).Create(&model.EmojiLike{
-		MessageID: messageID,
-		UserID:    userID,
-		FaceID:    faceID,
-	}).Error; err != nil {
-		return false, err
-	}
-	return true, nil
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&model.Face{
+			FaceID: faceID,
+		}).Error; err != nil {
+			return err
+		}
+		return tx.Create(&model.EmojiLike{
+			MessageID: messageID,
+			UserID:    userID,
+			FaceID:    faceID,
+		}).Error
+	})
 }
 
 func (s *Store) EnsureNoticeMessage(ctx context.Context, messageID string, groupID string, userID string, eventTime int64) error {
