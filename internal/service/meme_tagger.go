@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"njk_go/internal/client/ai"
+	"njk_go/internal/dal/model"
 )
 
 const (
@@ -163,15 +164,69 @@ func (s *Service) generateMemeKeywords(ctx context.Context, data []byte, mimeTyp
 	return nil, lastErr
 }
 
+func isMemeUntagged(meme model.Meme) bool {
+	return meme.OcrWords == nil && meme.EmotionWords == nil && meme.SceneWords == nil && meme.VisualWords == nil
+}
+
+func (s *Service) acquireMemeTagSlot(memeID int64) (func(), bool) {
+	s.memeTagInFlightMu.Lock()
+	defer s.memeTagInFlightMu.Unlock()
+
+	if s.memeTagInFlight == nil {
+		s.memeTagInFlight = map[int64]struct{}{}
+	}
+	if _, exists := s.memeTagInFlight[memeID]; exists {
+		return nil, false
+	}
+	s.memeTagInFlight[memeID] = struct{}{}
+	return func() {
+		s.memeTagInFlightMu.Lock()
+		delete(s.memeTagInFlight, memeID)
+		s.memeTagInFlightMu.Unlock()
+	}, true
+}
+
+func (s *Service) retryTagMemeFromFileAsync(meme model.Meme) {
+	if s == nil || !isMemeUntagged(meme) || meme.ID <= 0 {
+		return
+	}
+	if s.store == nil || s.aiClient == nil || s.imageStore == nil {
+		return
+	}
+	fileName := strings.TrimSpace(meme.FileName)
+	if fileName == "" {
+		return
+	}
+	data, err := s.imageStore.ReadBytes(fileName)
+	if err != nil {
+		log.Printf("【表情包补标跳过】meme_id=%d file=%s reason=读取原文件失败 err=%v", meme.ID, fileName, err)
+		return
+	}
+	mimeType, _, err := detectImageMIMEAndExt(data)
+	if err != nil {
+		log.Printf("【表情包补标跳过】meme_id=%d file=%s reason=识别图片格式失败 err=%v", meme.ID, fileName, err)
+		return
+	}
+	log.Printf("【表情包触发补标】meme_id=%d file=%s mime=%s", meme.ID, fileName, mimeType)
+	s.tagMemeAsync(meme.ID, data, mimeType)
+}
+
 func (s *Service) tagMemeAsync(memeID int64, data []byte, mimeType string) {
 	if s == nil || s.store == nil || s.aiClient == nil || memeID <= 0 {
 		log.Printf("【表情包未关键词】meme_id=%d reason=异步依赖未就绪", memeID)
 		return
 	}
 
+	release, acquired := s.acquireMemeTagSlot(memeID)
+	if !acquired {
+		log.Printf("【表情包补标跳过】meme_id=%d reason=正在异步标注中", memeID)
+		return
+	}
+
 	// Copy bytes so the async worker owns its buffer.
 	buf := append([]byte(nil), data...)
 	go func() {
+		defer release()
 		log.Printf("【表情包开始生成关键词】meme_id=%d mime=%s bytes=%d", memeID, mimeType, len(buf))
 		ctx := context.Background()
 		keywords, err := s.generateMemeKeywords(ctx, buf, mimeType)

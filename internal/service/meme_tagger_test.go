@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"njk_go/internal/client/ai"
+	"njk_go/internal/dal/model"
 )
 
 type stubMemeAIClient struct {
@@ -175,6 +176,38 @@ func TestAcquireMemeSlot(t *testing.T) {
 	}
 	release()
 	release2, ok3 := svc.acquireMemeSlot("abc")
+	if !ok3 {
+		t.Fatal("expected acquire after release to succeed")
+	}
+	release2()
+}
+
+func TestIsMemeUntagged(t *testing.T) {
+	empty := ""
+	word := "开心"
+
+	if !isMemeUntagged(model.Meme{ID: 1}) {
+		t.Fatal("expected all-nil meme to be untagged")
+	}
+	if isMemeUntagged(model.Meme{ID: 2, OcrWords: &empty}) {
+		t.Fatal("expected meme with empty string ocr_words to be tagged")
+	}
+	if isMemeUntagged(model.Meme{ID: 3, EmotionWords: &word}) {
+		t.Fatal("expected meme with emotion_words to be tagged")
+	}
+}
+
+func TestAcquireMemeTagSlot(t *testing.T) {
+	svc := &Service{}
+	release, ok := svc.acquireMemeTagSlot(1033)
+	if !ok {
+		t.Fatal("expected first tag slot acquire to succeed")
+	}
+	if _, ok2 := svc.acquireMemeTagSlot(1033); ok2 {
+		t.Fatal("expected concurrent acquire for same memeID to be skipped")
+	}
+	release()
+	release2, ok3 := svc.acquireMemeTagSlot(1033)
 	if !ok3 {
 		t.Fatal("expected acquire after release to succeed")
 	}

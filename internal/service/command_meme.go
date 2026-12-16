@@ -101,6 +101,9 @@ func (s *Service) pickRandomMeme(ctx context.Context, groupID string) (string, s
 			log.Printf("【表情包文件不可读】group=%s meme_id=%d file=%s err=%v", groupID, meme.ID, meme.FileName, err)
 			continue
 		}
+		if isMemeUntagged(meme) {
+			s.retryTagMemeFromFileAsync(meme)
+		}
 		log.Printf("【随机命中表情包】group=%s meme_id=%d file=%s", groupID, meme.ID, meme.FileName)
 		return imageURL, meme.Phash, true
 	}

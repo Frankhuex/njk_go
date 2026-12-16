@@ -118,12 +118,22 @@ func (s *Service) ensureMemeStored(ctx context.Context, data []byte, phash strin
 	}
 	defer release()
 
-	exists, err := s.store.MemeExistsBySHA256(ctx, sha256Hex)
+	existing, err := s.store.FindMemeBySHA256(ctx, sha256Hex)
 	if err != nil {
 		log.Printf("【表情包未写入】reason=查询sha256失败 sha256=%s phash=%s err=%v", sha256Hex, phash, err)
 		return err
 	}
-	if exists {
+	if existing != nil {
+		if isMemeUntagged(*existing) {
+			mimeType, _, mimeErr := detectImageMIMEAndExt(data)
+			if mimeErr != nil {
+				log.Printf("【表情包补标跳过】meme_id=%d sha256=%s reason=识别图片格式失败 err=%v", existing.ID, sha256Hex, mimeErr)
+				return nil
+			}
+			log.Printf("【表情包已存在但未标注，触发补标】meme_id=%d sha256=%s phash=%s mime=%s", existing.ID, sha256Hex, phash, mimeType)
+			s.tagMemeAsync(existing.ID, data, mimeType)
+			return nil
+		}
 		log.Printf("【表情包未写入】reason=sha256已存在 sha256=%s phash=%s", sha256Hex, phash)
 		return nil
 	}

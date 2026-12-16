@@ -54,6 +54,12 @@ func (s *Service) handleTagCommand(ctx context.Context, cmdCtx CommandContext, m
 		return simpleOutbound(cmdCtx.GroupID, "未找到表情包"), nil
 	}
 
+	for _, meme := range memes {
+		if isMemeUntagged(meme) {
+			s.retryTagMemeFromFileAsync(meme)
+		}
+	}
+
 	message, err := formatMemeTagJSON(memes)
 	if err != nil {
 		return nil, err

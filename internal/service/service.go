@@ -40,9 +40,11 @@ type Service struct {
 	lastAI          map[string]time.Time
 	njkAnchorMu     sync.Mutex
 	njkAnchors      map[string]njkHistoryAnchor
-	memeInFlightMu  sync.Mutex
-	memeInFlight    map[string]struct{}
-	contextUpdateMu sync.Mutex
+	memeInFlightMu    sync.Mutex
+	memeInFlight      map[string]struct{}
+	memeTagInFlightMu sync.Mutex
+	memeTagInFlight   map[int64]struct{}
+	contextUpdateMu   sync.Mutex
 	contextLocks    map[string]*sync.Mutex
 }
 
@@ -61,9 +63,10 @@ func NewService(cfg config.Config, store *pgstore.Store, aiClient AICompleter, f
 		imageStore:     imagestore.NewClient(".", cfg.MyURL),
 		pending:        &pendingRequests{items: make(map[string]*pendingRequest)},
 		lastAI:         map[string]time.Time{},
-		njkAnchors:     map[string]njkHistoryAnchor{},
-		memeInFlight:   map[string]struct{}{},
-		contextLocks:   map[string]*sync.Mutex{},
+		njkAnchors:      map[string]njkHistoryAnchor{},
+		memeInFlight:    map[string]struct{}{},
+		memeTagInFlight: map[int64]struct{}{},
+		contextLocks:    map[string]*sync.Mutex{},
 	}
 	for _, def := range defs {
 		source := def.Pattern

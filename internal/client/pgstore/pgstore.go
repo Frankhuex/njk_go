@@ -219,6 +219,21 @@ func (s *Store) MemeExistsBySHA256(ctx context.Context, sha256Hex string) (bool,
 	return count > 0, err
 }
 
+func (s *Store) FindMemeBySHA256(ctx context.Context, sha256Hex string) (*model.Meme, error) {
+	if sha256Hex == "" {
+		return nil, nil
+	}
+	var meme model.Meme
+	err := s.db.WithContext(ctx).Where("sha256 = ?", sha256Hex).Order("id ASC").First(&meme).Error
+	if err == nil {
+		return &meme, nil
+	}
+	if err == gorm.ErrRecordNotFound {
+		return nil, nil
+	}
+	return nil, err
+}
+
 func (s *Store) CreateMeme(ctx context.Context, sha256Hex string, phash string, fileName string) (*model.Meme, error) {
 	record := &model.Meme{
 		Sha256:   sha256Hex,
