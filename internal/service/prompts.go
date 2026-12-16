@@ -39,6 +39,7 @@ const (
 	commandFile               commandKey = "file"
 	commandGenerateImage      commandKey = "generate_image"
 	commandMeme               commandKey = "meme"
+	commandTag                commandKey = "tag"
 	commandDice               commandKey = "dice"
 	commandSymmetricLeft      commandKey = "symmetric_left"
 	commandSymmetricRight     commandKey = "symmetric_right"
@@ -114,7 +115,8 @@ const (
 	helpText6 = `6. 其他
 .send 正文：发送一条字符串消息，仅去掉指令后的一个空格，指令和发送消息均不入库
 .sendjson JSON：发送一条JSON消息段，指令和发送消息均不入库
-.meme [词...]：搜发随机表情包（留空全库随机）
+.meme [词...]：搜发随机表情包（留空全库随机，发出的图会保存）
+.tag：引用一条表情包消息，查看对应表情包标签JSON
 .xdy：掷x次y面骰子并求和
 .报告 n：生成前n天的报告
 .model：列出模型配置
@@ -398,6 +400,10 @@ CQ码可以与正文组合在同一条消息中，仅在确实有助于表达时
 		{
 			Key:     commandMeme,
 			Pattern: `(?i)^ *\.meme *(.*)$`,
+		},
+		{
+			Key:     commandTag,
+			Pattern: `^` + optionalReplyPrefixPattern + ` *\.tag *$`,
 		},
 		{
 			Key:     commandDice,

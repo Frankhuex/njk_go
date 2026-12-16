@@ -404,6 +404,40 @@ func (s *Store) MessageImagesByMessageID(ctx context.Context, groupID string, me
 	return rows, nil
 }
 
+func (s *Store) MemesByMessageID(ctx context.Context, groupID string, messageID string) ([]model.Meme, error) {
+	messageID = strings.TrimSpace(messageID)
+	if messageID == "" {
+		return nil, nil
+	}
+
+	var rows []model.Meme
+	query := s.db.WithContext(ctx).
+		Table(`message AS m`).
+		Select(`me.id, me.sha256, me.phash, me.file_name, me.ocr_words, me.emotion_words, me.scene_words, me.visual_words`).
+		Joins(`JOIN image i ON i.message_id = m.message_id`).
+		Joins(`JOIN meme me ON me.phash = i.image_hash`).
+		Where("m.message_id = ?", messageID)
+	if strings.TrimSpace(groupID) != "" {
+		query = query.Where("m.group_id = ?", groupID)
+	}
+	if err := query.Order("i.id ASC, me.id ASC").Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	if len(rows) <= 1 {
+		return rows, nil
+	}
+	seen := make(map[int64]struct{}, len(rows))
+	deduped := make([]model.Meme, 0, len(rows))
+	for _, row := range rows {
+		if _, exists := seen[row.ID]; exists {
+			continue
+		}
+		seen[row.ID] = struct{}{}
+		deduped = append(deduped, row)
+	}
+	return deduped, nil
+}
+
 func (s *Store) RecentMessageAndImages(ctx context.Context, groupID string, limit int) ([]MessageWithImages, error) {
 	if limit <= 0 {
 		return nil, nil

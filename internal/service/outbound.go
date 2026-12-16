@@ -83,6 +83,16 @@ func imageOutbound(groupID string, imageURLs []string) *OutboundAction {
 	return &OutboundAction{GroupID: groupID, ImageURLs: imageURLs, ImageSegmentType: napcat.SegmentTypeImage, ShouldSave: false}
 }
 
+func savedImageOutbound(groupID string, imageURLs []string, imagePHashes []string) *OutboundAction {
+	return &OutboundAction{
+		GroupID:          groupID,
+		ImageURLs:        imageURLs,
+		ImagePHashes:     imagePHashes,
+		ImageSegmentType: napcat.SegmentTypeImage,
+		ShouldSave:       true,
+	}
+}
+
 func fileOutbound(groupID string, imageURLs []string) *OutboundAction {
 	return &OutboundAction{GroupID: groupID, ImageURLs: imageURLs, ImageSegmentType: napcat.SegmentTypeFile, ShouldSave: false}
 }

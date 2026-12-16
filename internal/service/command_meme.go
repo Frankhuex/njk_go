@@ -14,14 +14,14 @@ func (s *Service) handleMemeCommand(ctx context.Context, groupID string, match C
 	}
 	keywords := sanitizeMemeKeywords([]string{rawKeywords})
 	if len(keywords) == 0 {
-		if imageURL, _, ok := s.pickRandomMeme(ctx, groupID); ok {
-			return imageOutbound(groupID, []string{imageURL}), nil
+		if imageURL, phash, ok := s.pickRandomMeme(ctx, groupID); ok {
+			return savedImageOutbound(groupID, []string{imageURL}, []string{phash}), nil
 		}
 		return simpleOutbound(groupID, "表情包库为空"), nil
 	}
 
-	if imageURL, _, ok := s.searchMemeByKeywords(ctx, groupID, keywords); ok {
-		return imageOutbound(groupID, []string{imageURL}), nil
+	if imageURL, phash, ok := s.searchMemeByKeywords(ctx, groupID, keywords); ok {
+		return savedImageOutbound(groupID, []string{imageURL}, []string{phash}), nil
 	}
 	return simpleOutbound(groupID, "没找到相关表情包"), nil
 }
