@@ -437,9 +437,16 @@ func (s *Store) RecentFaceIDRows(ctx context.Context, groupID string, limit int)
 	}
 	var recentMessages []recentMessageRow
 	if err := s.db.WithContext(ctx).Raw(`
-		SELECT recent.message_id, recent.raw_json
+		SELECT
+			recent.message_id,
+			CASE
+				WHEN jsonb_typeof(recent.raw_json) = 'array'
+				 AND recent.raw_json @> '[{"type":"face"}]'::jsonb
+				THEN recent.raw_json::text
+				ELSE ''
+			END AS raw_json
 		FROM (
-			SELECT m.message_id, m."time", COALESCE(m.raw_json::text, '') AS raw_json
+			SELECT m.message_id, m."time", m.raw_json
 			FROM message AS m
 			WHERE m.group_id = ?
 			ORDER BY m."time" DESC
