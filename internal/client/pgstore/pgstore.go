@@ -474,8 +474,9 @@ func (s *Store) RecentFaceIDRows(ctx context.Context, groupID string, limit int)
 		SELECT
 			recent.message_id,
 			CASE
-				WHEN jsonb_typeof(recent.raw_json) = 'array'
-				 AND recent.raw_json @> '[{"type":"face"}]'::jsonb
+				WHEN recent.raw_json IS NOT NULL
+				 AND jsonb_typeof(recent.raw_json::jsonb) = 'array'
+				 AND recent.raw_json::jsonb @> '[{"type":"face"}]'::jsonb
 				THEN recent.raw_json::text
 				ELSE ''
 			END AS raw_json
@@ -808,10 +809,17 @@ func (s *Store) ReportStats(ctx context.Context, groupID string, start time.Time
 			FROM (
 				SELECT btrim(seg->'data'->>'id') AS face_id
 				FROM message m
-				CROSS JOIN LATERAL jsonb_array_elements(m.raw_json) AS seg
+				CROSS JOIN LATERAL jsonb_array_elements(
+					CASE
+						WHEN m.raw_json IS NOT NULL AND jsonb_typeof(m.raw_json::jsonb) = 'array'
+						THEN m.raw_json::jsonb
+						ELSE '[]'::jsonb
+					END
+				) AS seg
 				WHERE m.group_id = ? AND m.time >= ?
-				  AND jsonb_typeof(m.raw_json) = 'array'
-				  AND m.raw_json @> '[{"type":"face"}]'::jsonb
+				  AND m.raw_json IS NOT NULL
+				  AND jsonb_typeof(m.raw_json::jsonb) = 'array'
+				  AND m.raw_json::jsonb @> '[{"type":"face"}]'::jsonb
 				  AND seg->>'type' = 'face'
 				  AND COALESCE(btrim(seg->'data'->>'id'), '') <> ''
 				UNION ALL
