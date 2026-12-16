@@ -416,7 +416,7 @@ func (s *Store) MemesByMessageID(ctx context.Context, groupID string, messageID 
 		Select(`me.id, me.sha256, me.phash, me.file_name, me.ocr_words, me.emotion_words, me.scene_words, me.visual_words`).
 		Joins(`JOIN image i ON i.message_id = m.message_id`).
 		Joins(`JOIN meme me ON me.phash = i.image_hash`).
-		Where("m.message_id = ?", messageID)
+		Where("m.message_id = ? AND me.file_name <> ''", messageID)
 	if strings.TrimSpace(groupID) != "" {
 		query = query.Where("m.group_id = ?", groupID)
 	}
