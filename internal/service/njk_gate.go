@@ -21,6 +21,8 @@ const (
 
 	njkInitialHistoryMin  = 10
 	njkInitialHistoryMax  = 30
+	njkAnchorHistoryMax   = 40
+	njkAnchorTTL          = 10 * time.Minute
 	njkExpandedHistoryMin = 30
 	njkExpandedHistoryMax = 50
 	njkGateAttemptTimeout = 8 * time.Second

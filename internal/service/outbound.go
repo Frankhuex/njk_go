@@ -27,6 +27,33 @@ type OutboundAction struct {
 	EmojiLikeIDs       []string
 }
 
+type njkHistoryAnchor struct {
+	AnchorTime time.Time
+	LastUsedAt time.Time
+}
+
+func (s *Service) setNJKAnchor(groupID string, anchorTime time.Time, usedAt time.Time) {
+	s.njkAnchorMu.Lock()
+	defer s.njkAnchorMu.Unlock()
+	if s.njkAnchors == nil {
+		s.njkAnchors = map[string]njkHistoryAnchor{}
+	}
+	s.njkAnchors[groupID] = njkHistoryAnchor{
+		AnchorTime: anchorTime,
+		LastUsedAt: usedAt,
+	}
+}
+
+func (s *Service) getNJKAnchor(groupID string) (njkHistoryAnchor, bool) {
+	s.njkAnchorMu.Lock()
+	defer s.njkAnchorMu.Unlock()
+	if s.njkAnchors == nil {
+		return njkHistoryAnchor{}, false
+	}
+	anchor, ok := s.njkAnchors[groupID]
+	return anchor, ok
+}
+
 func (s *Service) setLastAI(groupID string, at time.Time) {
 	s.lastAIMu.Lock()
 	defer s.lastAIMu.Unlock()

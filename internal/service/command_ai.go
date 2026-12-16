@@ -110,15 +110,42 @@ func (s *Service) handleReportCommand(ctx context.Context, groupID string, match
 	return simpleOutbound(groupID, formatReport(stats, dayNum, 10)), nil
 }
 
-func (s *Service) GenerateNJKReply(ctx context.Context, cmdCtx CommandContext) (*OutboundAction, error) {
+func (s *Service) loadNJKHistory(ctx context.Context, groupID string) ([]pgstore.MessageWithImages, error) {
+	now := time.Now()
+	if anchor, ok := s.getNJKAnchor(groupID); ok && !anchor.AnchorTime.IsZero() && now.Sub(anchor.LastUsedAt) <= njkAnchorTTL {
+		history, err := s.store.MessageAndImagesSince(ctx, groupID, anchor.AnchorTime)
+		if err != nil {
+			return nil, err
+		}
+		if len(history) > 0 && len(history) <= njkAnchorHistoryMax {
+			s.setNJKAnchor(groupID, anchor.AnchorTime, now)
+			log.Printf("【NJK锚点窗口命中】group=%s count=%d anchor=%s", groupID, len(history), anchor.AnchorTime.Format(time.RFC3339))
+			return history, nil
+		}
+		log.Printf("【NJK锚点窗口超限重置】group=%s count=%d max=%d", groupID, len(history), njkAnchorHistoryMax)
+	}
+
 	count := urand.Range(njkInitialHistoryMin, njkInitialHistoryMax)
-	history, err := s.store.RecentMessageAndImages(ctx, cmdCtx.GroupID, count)
+	history, err := s.store.RecentMessageAndImages(ctx, groupID, count)
+	if err != nil {
+		return nil, err
+	}
+	if len(history) > 0 {
+		s.setNJKAnchor(groupID, history[0].Message.Time, now)
+		log.Printf("【NJK锚点窗口初始化】group=%s target=%d actual=%d anchor=%s", groupID, count, len(history), history[0].Message.Time.Format(time.RFC3339))
+	}
+	return history, nil
+}
+
+func (s *Service) GenerateNJKReply(ctx context.Context, cmdCtx CommandContext) (*OutboundAction, error) {
+	history, err := s.loadNJKHistory(ctx, cmdCtx.GroupID)
 	if err != nil {
 		return nil, err
 	}
 	if len(history) == 0 {
 		return nil, nil
 	}
+	count := len(history)
 
 	formattedHistory := formatStoredMessagesWithImages(history)
 	textHistory := strings.Join(formattedHistory, "\n")

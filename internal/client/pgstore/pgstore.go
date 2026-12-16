@@ -412,6 +412,18 @@ func (s *Store) RecentMessageAndImages(ctx context.Context, groupID string, limi
 	if err != nil {
 		return nil, err
 	}
+	return s.attachImagesToMessages(ctx, messages)
+}
+
+func (s *Store) MessageAndImagesSince(ctx context.Context, groupID string, start time.Time) ([]MessageWithImages, error) {
+	messages, err := s.MessagesSince(ctx, groupID, start)
+	if err != nil {
+		return nil, err
+	}
+	return s.attachImagesToMessages(ctx, messages)
+}
+
+func (s *Store) attachImagesToMessages(ctx context.Context, messages []StoredMessage) ([]MessageWithImages, error) {
 	if len(messages) == 0 {
 		return nil, nil
 	}
@@ -427,7 +439,7 @@ func (s *Store) RecentMessageAndImages(ctx context.Context, groupID string, limi
 	}
 
 	var images []StoredImage
-	err = s.db.WithContext(ctx).
+	err := s.db.WithContext(ctx).
 		Table(`image AS i`).
 		Select(`i.id, i.message_id, i.image_hash, COALESCE(i.url, '') AS url, m.time, COALESCE(m.sender_id, '') AS sender_id, COALESCE(u.nickname, '') AS nickname, COALESCE(m.card, '') AS card`).
 		Joins(`JOIN message m ON i.message_id = m.message_id`).
