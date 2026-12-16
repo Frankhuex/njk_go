@@ -49,6 +49,37 @@ func TestFormatReportDropsTopicAndWordSections(t *testing.T) {
 		TopAttedUsers: []pgstore.ReportAtUser{
 			{Nickname: "甲", UserID: "1", Count: 3},
 		},
+		TopSenders: []pgstore.ReportUserCount{
+			{Nickname: "甲", UserID: "1", Count: 18},
+		},
+		TopActiveDaysUsers: []pgstore.ReportUserCount{
+			{Nickname: "甲", UserID: "1", Count: 6},
+		},
+		TopImageSenders: []pgstore.ReportUserCount{
+			{Nickname: "乙", UserID: "2", Count: 9},
+		},
+		TopEmojiLikers: []pgstore.ReportUserCount{
+			{Nickname: "丙", UserID: "3", Count: 11},
+		},
+		TopEmojiLikedUsers: []pgstore.ReportUserCount{
+			{Nickname: "丁", UserID: "4", Count: 14},
+		},
+		TopDuplicateImage: &pgstore.ReportDuplicateImage{
+			ImageHash:   "abcd",
+			Count:       5,
+			FirstSentAt: time.Date(2026, 4, 12, 18, 30, 0, 0, time.Local),
+			SenderName:  "甲",
+		},
+		TopFaces: []pgstore.ReportFace{
+			{FaceID: "66", Count: 15},
+			{FaceID: "127822", EmojiChar: "🍎", Count: 8},
+		},
+		TopNailongUsers: []pgstore.ReportNailongUser{
+			{Nickname: "乙", UserID: "2", Count: 7},
+		},
+		TopNailongFinders: []pgstore.ReportNailongUser{
+			{Nickname: "丙", UserID: "3", Count: 6},
+		},
 		StartDate: time.Date(2026, 4, 10, 5, 0, 0, 0, time.Local),
 		EndDate:   time.Date(2026, 4, 16, 1, 0, 0, 0, time.Local),
 	}, 6, 5)
@@ -61,6 +92,39 @@ func TestFormatReportDropsTopicAndWordSections(t *testing.T) {
 	}
 	if !strings.Contains(report, "被@最多") {
 		t.Fatal("report should contain 被@最多 section")
+	}
+	if !strings.Contains(report, "【发言最多】") || !strings.Contains(report, " 1. 甲 (18条)") {
+		t.Fatalf("unexpected top senders section:\n%s", report)
+	}
+	if !strings.Contains(report, "【出勤最多】") || !strings.Contains(report, " 1. 甲 (6天)") {
+		t.Fatalf("unexpected top active days section:\n%s", report)
+	}
+	if !strings.Contains(report, "【发图最多】") || !strings.Contains(report, " 1. 乙 (9张)") {
+		t.Fatalf("unexpected top image senders section:\n%s", report)
+	}
+	if !strings.Contains(report, "【贴face最多】") || !strings.Contains(report, " 1. 丙 (11次)") {
+		t.Fatalf("unexpected top emoji likers section:\n%s", report)
+	}
+	if !strings.Contains(report, "【被贴face最多】") || !strings.Contains(report, " 1. 丁 (14次)") {
+		t.Fatalf("unexpected top emoji liked users section:\n%s", report)
+	}
+	if !strings.Contains(report, "【最常被🇫🇷】") || !strings.Contains(report, "🇫🇷5遍了。甲在2026-04-12 18:30:00就🇫🇷了。") {
+		t.Fatalf("unexpected top duplicate image section:\n%s", report)
+	}
+	if !strings.Contains(report, "顶流face") {
+		t.Fatal("report should contain 顶流face section")
+	}
+	if !strings.Contains(report, " 1. 66[CQ:face,id=66] (15次)") {
+		t.Fatalf("unexpected report face line without emoji_char:\n%s", report)
+	}
+	if !strings.Contains(report, " 2. 127822🍎 (8次)") {
+		t.Fatalf("unexpected report face line with emoji_char:\n%s", report)
+	}
+	if !strings.Contains(report, "奶龙大王") || !strings.Contains(report, " 1. 乙 (7次)") {
+		t.Fatalf("unexpected report nailong section:\n%s", report)
+	}
+	if !strings.Contains(report, "鉴奶龙大王") || !strings.Contains(report, " 1. 丙 (6次)") {
+		t.Fatalf("unexpected report nailong finders section:\n%s", report)
 	}
 	if strings.Contains(report, "T00:00:00") || strings.Contains(report, "UTC") {
 		t.Fatal("report should not contain raw time suffixes")

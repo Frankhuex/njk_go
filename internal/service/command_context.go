@@ -60,7 +60,10 @@ func (s *Service) handleContextCommand(ctx context.Context, groupID string) (*Ou
 }
 
 func (s *Service) handleUpdateContextCommand(ctx context.Context, groupID string, match CommandMatch) (*OutboundAction, error) {
-	count := parseAIHistoryCount(match.Groups[1])
+	count, ok := parseAIHistoryCount(match.Groups[1])
+	if !ok {
+		return simpleOutbound(groupID, fmt.Sprintf("最多%d条", maxAIHistoryMessages)), nil
+	}
 	if count <= 0 {
 		return insufficientHistory(groupID), nil
 	}

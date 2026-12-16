@@ -1,10 +1,12 @@
 package service
 
 import (
+	"context"
 	"testing"
 
 	"njk_go/internal/config"
 	"njk_go/internal/dal/model"
+	"njk_go/internal/napcat"
 )
 
 func TestMatchCommandFaceIDTagVariants(t *testing.T) {
@@ -20,6 +22,9 @@ func TestMatchCommandFaceIDTagVariants(t *testing.T) {
 	}{
 		{".faceid 12", commandFaceID, true},
 		{".faceid 1-5", commandFaceID, true},
+		{"[CQ:reply,id=999].faceid 38", commandFaceID, true},
+		{"[CQ:reply,id=999][CQ:at,qq=12345] .faceid 38-40", commandFaceID, true},
+		{"[CQ:reply,id=999] .faceid 12 tag", "", false},
 		{".faceid 12 tag", commandFaceIDTag, true},
 		{".faceid12tag", commandFaceIDTag, true},
 		{".faceid 1-5 tag", commandFaceIDTag, true},
@@ -77,5 +82,51 @@ func TestFormatFacesWithTagsCQ(t *testing.T) {
 	}
 	if single := formatSingleFaceWithTagCQ("2", ""); single != "2[CQ:face,id=2]" {
 		t.Fatalf("unexpected single without tag: %q", single)
+	}
+}
+
+func TestFaceIDWithReplyLikesRepliedMessage(t *testing.T) {
+	svc := NewService(config.Config{
+		BotUserID:   "1558109748",
+		BotNickname: "你居垦",
+	}, nil, nil, nil, nil, nil)
+
+	event := &napcat.GroupMessageEvent{
+		GroupID:    "10001",
+		MessageID:  "20002",
+		RawMessage: "[CQ:reply,id=99999][CQ:at,qq=111] .faceid 38",
+		Message: napcat.MessagePayload{
+			Segments: []napcat.MessageSegment{
+				napcat.NewReplySegment("99999"),
+				napcat.NewTextSegment(".faceid 38"),
+			},
+		},
+	}
+
+	match := svc.MatchCommand(event.RawMessage)
+	if match == nil || match.Command.Key != commandFaceID {
+		t.Fatalf("expected commandFaceID match, got %#v", match)
+	}
+
+	cmdCtx := CommandContextFromGroupMessageEvent(event)
+	if cmdCtx.ReplyID != "99999" {
+		t.Fatalf("expected ReplyID=99999, got %q", cmdCtx.ReplyID)
+	}
+
+	action, err := svc.ExecuteCommand(context.Background(), cmdCtx, match)
+	if err != nil {
+		t.Fatalf("ExecuteCommand failed: %v", err)
+	}
+	if action == nil {
+		t.Fatal("expected non-nil action")
+	}
+	if action.EmojiLikeMessageID != "99999" {
+		t.Fatalf("expected EmojiLikeMessageID=99999, got %q", action.EmojiLikeMessageID)
+	}
+	if len(action.EmojiLikeIDs) != 1 || action.EmojiLikeIDs[0] != "38" {
+		t.Fatalf("unexpected EmojiLikeIDs: %#v", action.EmojiLikeIDs)
+	}
+	if len(action.Segments) != 1 || action.Segments[0].Type != napcat.SegmentTypeFace || action.Segments[0].Data.ID != "38" {
+		t.Fatalf("expected single new face segment without reply, got %#v", action.Segments)
 	}
 }

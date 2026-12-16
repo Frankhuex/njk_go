@@ -343,7 +343,7 @@ func (s *Store) RecentMessages(ctx context.Context, groupID string, limit int) (
 	var rows []StoredMessage
 	err := s.db.WithContext(ctx).
 		Table(`message AS m`).
-		Select(`m.message_id, m.time, COALESCE(m.sender_id, '') AS sender_id, COALESCE(u.nickname, '') AS nickname, COALESCE(m.card, '') AS card, COALESCE(m.text, '') AS text, COALESCE(m.raw_message, '') AS raw_message, COALESCE(m.raw_json::text, '') AS raw_json`).
+		Select(`m.message_id, m.time, COALESCE(m.sender_id, '') AS sender_id, COALESCE(u.nickname, '') AS nickname, COALESCE(m.card, '') AS card, COALESCE(m.text, '') AS text, COALESCE(m.reply_id, '') AS reply_id, COALESCE(m.raw_message, '') AS raw_message, COALESCE(m.raw_json::text, '') AS raw_json`).
 		Joins(`LEFT JOIN "user" u ON m.sender_id = u.user_id`).
 		Where("m.group_id = ?", groupID).
 		Order("m.time DESC").
@@ -382,6 +382,28 @@ func (s *Store) RecentMessageImages(ctx context.Context, groupID string, limit i
 	return rows, nil
 }
 
+func (s *Store) MessageImagesByMessageID(ctx context.Context, groupID string, messageID string) ([]model.Image, error) {
+	messageID = strings.TrimSpace(messageID)
+	if messageID == "" {
+		return nil, nil
+	}
+
+	var rows []model.Image
+	query := s.db.WithContext(ctx).
+		Table(`image AS i`).
+		Select(`i.id, i.message_id, i.image_hash, i.url`).
+		Joins(`JOIN message m ON i.message_id = m.message_id`).
+		Where("i.message_id = ?", messageID)
+	if strings.TrimSpace(groupID) != "" {
+		query = query.Where("m.group_id = ?", groupID)
+	}
+	err := query.Order("i.id ASC").Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
 func (s *Store) RecentMessageAndImages(ctx context.Context, groupID string, limit int) ([]MessageWithImages, error) {
 	if limit <= 0 {
 		return nil, nil
@@ -390,6 +412,18 @@ func (s *Store) RecentMessageAndImages(ctx context.Context, groupID string, limi
 	if err != nil {
 		return nil, err
 	}
+	return s.attachImagesToMessages(ctx, messages)
+}
+
+func (s *Store) MessageAndImagesSince(ctx context.Context, groupID string, start time.Time) ([]MessageWithImages, error) {
+	messages, err := s.MessagesSince(ctx, groupID, start)
+	if err != nil {
+		return nil, err
+	}
+	return s.attachImagesToMessages(ctx, messages)
+}
+
+func (s *Store) attachImagesToMessages(ctx context.Context, messages []StoredMessage) ([]MessageWithImages, error) {
 	if len(messages) == 0 {
 		return nil, nil
 	}
@@ -405,7 +439,7 @@ func (s *Store) RecentMessageAndImages(ctx context.Context, groupID string, limi
 	}
 
 	var images []StoredImage
-	err = s.db.WithContext(ctx).
+	err := s.db.WithContext(ctx).
 		Table(`image AS i`).
 		Select(`i.id, i.message_id, i.image_hash, COALESCE(i.url, '') AS url, m.time, COALESCE(m.sender_id, '') AS sender_id, COALESCE(u.nickname, '') AS nickname, COALESCE(m.card, '') AS card`).
 		Joins(`JOIN message m ON i.message_id = m.message_id`).
@@ -437,9 +471,17 @@ func (s *Store) RecentFaceIDRows(ctx context.Context, groupID string, limit int)
 	}
 	var recentMessages []recentMessageRow
 	if err := s.db.WithContext(ctx).Raw(`
-		SELECT recent.message_id, recent.raw_json
+		SELECT
+			recent.message_id,
+			CASE
+				WHEN recent.raw_json IS NOT NULL
+				 AND jsonb_typeof(recent.raw_json::jsonb) = 'array'
+				 AND recent.raw_json::jsonb @> '[{"type":"face"}]'::jsonb
+				THEN recent.raw_json::text
+				ELSE ''
+			END AS raw_json
 		FROM (
-			SELECT m.message_id, m."time", COALESCE(m.raw_json::text, '') AS raw_json
+			SELECT m.message_id, m."time", m.raw_json
 			FROM message AS m
 			WHERE m.group_id = ?
 			ORDER BY m."time" DESC
@@ -683,7 +725,7 @@ func (s *Store) MessagesSince(ctx context.Context, groupID string, start time.Ti
 	var rows []StoredMessage
 	err := s.db.WithContext(ctx).
 		Table(`message AS m`).
-		Select(`m.message_id, m.time, COALESCE(m.sender_id, '') AS sender_id, COALESCE(u.nickname, '') AS nickname, COALESCE(m.card, '') AS card, COALESCE(m.text, '') AS text, COALESCE(m.raw_message, '') AS raw_message, COALESCE(m.raw_json::text, '') AS raw_json`).
+		Select(`m.message_id, m.time, COALESCE(m.sender_id, '') AS sender_id, COALESCE(u.nickname, '') AS nickname, COALESCE(m.card, '') AS card, COALESCE(m.text, '') AS text, COALESCE(m.reply_id, '') AS reply_id, COALESCE(m.raw_message, '') AS raw_message, COALESCE(m.raw_json::text, '') AS raw_json`).
 		Joins(`LEFT JOIN "user" u ON m.sender_id = u.user_id`).
 		Where("m.group_id = ? AND m.time >= ?", groupID, start).
 		Order("m.time ASC").
@@ -759,14 +801,207 @@ func (s *Store) ReportStats(ctx context.Context, groupID string, start time.Time
 		return nil, err
 	}
 
+	var topFaces []ReportFace
+	if err := s.db.WithContext(ctx).Raw(`
+		SELECT ranked.face_id, COALESCE(f.emoji_char, '') AS emoji_char, ranked.count
+		FROM (
+			SELECT face_id, COUNT(*) AS count
+			FROM (
+				SELECT btrim(seg->'data'->>'id') AS face_id
+				FROM message m
+				CROSS JOIN LATERAL jsonb_array_elements(
+					CASE
+						WHEN m.raw_json IS NOT NULL AND jsonb_typeof(m.raw_json::jsonb) = 'array'
+						THEN m.raw_json::jsonb
+						ELSE '[]'::jsonb
+					END
+				) AS seg
+				WHERE m.group_id = ? AND m.time >= ?
+				  AND m.raw_json IS NOT NULL
+				  AND jsonb_typeof(m.raw_json::jsonb) = 'array'
+				  AND m.raw_json::jsonb @> '[{"type":"face"}]'::jsonb
+				  AND seg->>'type' = 'face'
+				  AND COALESCE(btrim(seg->'data'->>'id'), '') <> ''
+				UNION ALL
+				SELECT btrim(el.face_id) AS face_id
+				FROM emoji_like el
+				JOIN message m ON el.message_id = m.message_id
+				WHERE m.group_id = ? AND m.time >= ?
+				  AND COALESCE(btrim(el.face_id), '') <> ''
+			) combined
+			GROUP BY face_id
+			ORDER BY count DESC,
+				CASE WHEN face_id ~ '^\d+$' THEN face_id::bigint END ASC NULLS LAST,
+				face_id ASC
+			LIMIT ?
+		) ranked
+		LEFT JOIN face f ON f.face_id = ranked.face_id
+		ORDER BY ranked.count DESC,
+			CASE WHEN ranked.face_id ~ '^\d+$' THEN ranked.face_id::bigint END ASC NULLS LAST,
+			ranked.face_id ASC
+	`, groupID, start, groupID, start, limit).Scan(&topFaces).Error; err != nil {
+		return nil, err
+	}
+
+	var nailongUsers []ReportNailongUser
+	if err := s.db.WithContext(ctx).Raw(`
+		SELECT COALESCE(u.nickname, '') AS nickname, m.sender_id AS user_id, COUNT(el.id) AS count
+		FROM emoji_like el
+		JOIN message m ON el.message_id = m.message_id
+		LEFT JOIN "user" u ON m.sender_id = u.user_id
+		WHERE m.group_id = ? AND m.time >= ?
+		  AND el.face_id = '38'
+		  AND m.sender_id IS NOT NULL AND m.sender_id <> ''
+		GROUP BY m.sender_id, u.nickname
+		ORDER BY count DESC, m.sender_id ASC
+	`, groupID, start).Scan(&nailongUsers).Error; err != nil {
+		return nil, err
+	}
+
+	var nailongFinders []ReportNailongUser
+	if err := s.db.WithContext(ctx).Raw(`
+		SELECT COALESCE(u.nickname, '') AS nickname, el.user_id AS user_id, COUNT(el.id) AS count
+		FROM emoji_like el
+		JOIN message m ON el.message_id = m.message_id
+		LEFT JOIN "user" u ON el.user_id = u.user_id
+		WHERE m.group_id = ? AND m.time >= ?
+		  AND el.face_id = '38'
+		  AND el.user_id IS NOT NULL AND el.user_id <> ''
+		GROUP BY el.user_id, u.nickname
+		ORDER BY count DESC, el.user_id ASC
+	`, groupID, start).Scan(&nailongFinders).Error; err != nil {
+		return nil, err
+	}
+
+	var topSenders []ReportUserCount
+	if err := s.db.WithContext(ctx).Raw(`
+		SELECT COALESCE(u.nickname, '') AS nickname, m.sender_id AS user_id, COUNT(*) AS count
+		FROM message m
+		LEFT JOIN "user" u ON m.sender_id = u.user_id
+		WHERE m.group_id = ? AND m.time >= ?
+		  AND m.sender_id IS NOT NULL AND m.sender_id <> ''
+		GROUP BY m.sender_id, u.nickname
+		ORDER BY count DESC, m.sender_id ASC
+		LIMIT ?
+	`, groupID, start, limit).Scan(&topSenders).Error; err != nil {
+		return nil, err
+	}
+
+	var topActiveDaysUsers []ReportUserCount
+	if err := s.db.WithContext(ctx).Raw(`
+		SELECT COALESCE(u.nickname, '') AS nickname, m.sender_id AS user_id, COUNT(DISTINCT DATE(m.time - interval '5 hours')) AS count
+		FROM message m
+		LEFT JOIN "user" u ON m.sender_id = u.user_id
+		WHERE m.group_id = ? AND m.time >= ?
+		  AND m.sender_id IS NOT NULL AND m.sender_id <> ''
+		GROUP BY m.sender_id, u.nickname
+		ORDER BY count DESC, m.sender_id ASC
+		LIMIT ?
+	`, groupID, start, limit).Scan(&topActiveDaysUsers).Error; err != nil {
+		return nil, err
+	}
+
+	var topImageSenders []ReportUserCount
+	if err := s.db.WithContext(ctx).Raw(`
+		SELECT COALESCE(u.nickname, '') AS nickname, m.sender_id AS user_id, COUNT(i.id) AS count
+		FROM image i
+		JOIN message m ON i.message_id = m.message_id
+		LEFT JOIN "user" u ON m.sender_id = u.user_id
+		WHERE m.group_id = ? AND m.time >= ?
+		  AND m.sender_id IS NOT NULL AND m.sender_id <> ''
+		GROUP BY m.sender_id, u.nickname
+		ORDER BY count DESC, m.sender_id ASC
+		LIMIT ?
+	`, groupID, start, limit).Scan(&topImageSenders).Error; err != nil {
+		return nil, err
+	}
+
+	var topEmojiLikers []ReportUserCount
+	if err := s.db.WithContext(ctx).Raw(`
+		SELECT COALESCE(u.nickname, '') AS nickname, el.user_id AS user_id, COUNT(el.id) AS count
+		FROM emoji_like el
+		JOIN message m ON el.message_id = m.message_id
+		LEFT JOIN "user" u ON el.user_id = u.user_id
+		WHERE m.group_id = ? AND m.time >= ?
+		  AND el.user_id IS NOT NULL AND el.user_id <> ''
+		GROUP BY el.user_id, u.nickname
+		ORDER BY count DESC, el.user_id ASC
+		LIMIT ?
+	`, groupID, start, limit).Scan(&topEmojiLikers).Error; err != nil {
+		return nil, err
+	}
+
+	var topEmojiLikedUsers []ReportUserCount
+	if err := s.db.WithContext(ctx).Raw(`
+		SELECT COALESCE(u.nickname, '') AS nickname, m.sender_id AS user_id, COUNT(el.id) AS count
+		FROM emoji_like el
+		JOIN message m ON el.message_id = m.message_id
+		LEFT JOIN "user" u ON m.sender_id = u.user_id
+		WHERE m.group_id = ? AND m.time >= ?
+		  AND m.sender_id IS NOT NULL AND m.sender_id <> ''
+		GROUP BY m.sender_id, u.nickname
+		ORDER BY count DESC, m.sender_id ASC
+		LIMIT ?
+	`, groupID, start, limit).Scan(&topEmojiLikedUsers).Error; err != nil {
+		return nil, err
+	}
+
+	var dupImages []ReportDuplicateImage
+	if err := s.db.WithContext(ctx).Raw(`
+		SELECT
+			ranked.image_hash,
+			ranked.count,
+			first_msg.time AS first_sent_at,
+			COALESCE(NULLIF(first_msg.card, ''), NULLIF(u.nickname, ''), COALESCE(first_msg.sender_id, '')) AS sender_name
+		FROM (
+			SELECT i.image_hash, COUNT(*) AS count, MIN(m.time) AS first_time
+			FROM image i
+			JOIN message m ON i.message_id = m.message_id
+			WHERE m.group_id = ? AND m.time >= ?
+			  AND i.image_hash IS NOT NULL AND i.image_hash <> ''
+			  AND NOT EXISTS (
+				  SELECT 1 FROM img_whitelist w WHERE w.image_hash = i.image_hash
+			  )
+			GROUP BY i.image_hash
+			HAVING COUNT(*) > 1
+			ORDER BY count DESC, first_time ASC
+			LIMIT 1
+		) ranked
+		JOIN LATERAL (
+			SELECT m.time, m.card, m.sender_id
+			FROM image i
+			JOIN message m ON i.message_id = m.message_id
+			WHERE m.group_id = ? AND m.time >= ?
+			  AND i.image_hash = ranked.image_hash
+			ORDER BY m.time ASC, i.id ASC
+			LIMIT 1
+		) first_msg ON TRUE
+		LEFT JOIN "user" u ON first_msg.sender_id = u.user_id
+	`, groupID, start, groupID, start).Scan(&dupImages).Error; err != nil {
+		return nil, err
+	}
+	var topDuplicateImage *ReportDuplicateImage
+	if len(dupImages) > 0 {
+		topDuplicateImage = &dupImages[0]
+	}
+
 	return &ReportStats{
-		GroupName:       group.GroupName,
-		MessageCount:    total,
-		TopChattedDates: days,
-		LatestChatted:   nightRank,
-		TopAttedUsers:   atted,
-		StartDate:       start,
-		EndDate:         time.Now(),
+		GroupName:          group.GroupName,
+		MessageCount:       total,
+		TopChattedDates:    days,
+		LatestChatted:      nightRank,
+		TopAttedUsers:      atted,
+		TopSenders:         topSenders,
+		TopActiveDaysUsers: topActiveDaysUsers,
+		TopImageSenders:    topImageSenders,
+		TopEmojiLikers:     topEmojiLikers,
+		TopEmojiLikedUsers: topEmojiLikedUsers,
+		TopDuplicateImage:  topDuplicateImage,
+		TopFaces:           topFaces,
+		TopNailongUsers:    nailongUsers,
+		TopNailongFinders:  nailongFinders,
+		StartDate:          start,
+		EndDate:            time.Now(),
 	}, nil
 }
 
@@ -777,6 +1012,7 @@ type StoredMessage struct {
 	Nickname   string    `gorm:"column:nickname"`
 	Card       string    `gorm:"column:card"`
 	Text       string    `gorm:"column:text"`
+	ReplyID    string    `gorm:"column:reply_id"`
 	RawMessage string    `gorm:"column:raw_message"`
 	RawJSON    string    `gorm:"column:raw_json"`
 }
@@ -809,13 +1045,22 @@ type MessageWithImages struct {
 }
 
 type ReportStats struct {
-	GroupName       string
-	MessageCount    int64
-	TopChattedDates []ReportDay
-	LatestChatted   []ReportNight
-	TopAttedUsers   []ReportAtUser
-	StartDate       time.Time
-	EndDate         time.Time
+	GroupName          string
+	MessageCount       int64
+	TopChattedDates    []ReportDay
+	LatestChatted      []ReportNight
+	TopAttedUsers      []ReportAtUser
+	TopSenders         []ReportUserCount
+	TopActiveDaysUsers []ReportUserCount
+	TopImageSenders    []ReportUserCount
+	TopEmojiLikers     []ReportUserCount
+	TopEmojiLikedUsers []ReportUserCount
+	TopDuplicateImage  *ReportDuplicateImage
+	TopFaces           []ReportFace
+	TopNailongUsers    []ReportNailongUser
+	TopNailongFinders  []ReportNailongUser
+	StartDate          time.Time
+	EndDate            time.Time
 }
 
 type ReportDay struct {
@@ -832,6 +1077,31 @@ type ReportAtUser struct {
 	Nickname string `gorm:"column:nickname"`
 	UserID   string `gorm:"column:user_id"`
 	Count    int64  `gorm:"column:count"`
+}
+
+type ReportFace struct {
+	FaceID    string `gorm:"column:face_id"`
+	EmojiChar string `gorm:"column:emoji_char"`
+	Count     int64  `gorm:"column:count"`
+}
+
+type ReportNailongUser struct {
+	Nickname string `gorm:"column:nickname"`
+	UserID   string `gorm:"column:user_id"`
+	Count    int64  `gorm:"column:count"`
+}
+
+type ReportUserCount struct {
+	Nickname string `gorm:"column:nickname"`
+	UserID   string `gorm:"column:user_id"`
+	Count    int64  `gorm:"column:count"`
+}
+
+type ReportDuplicateImage struct {
+	ImageHash   string    `gorm:"column:image_hash"`
+	Count       int64     `gorm:"column:count"`
+	FirstSentAt time.Time `gorm:"column:first_sent_at"`
+	SenderName  string    `gorm:"column:sender_name"`
 }
 
 type nightRow struct {

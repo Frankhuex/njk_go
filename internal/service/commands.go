@@ -56,7 +56,7 @@ func (s *Service) buildCommandHandler(key commandKey) commandHandler {
 	switch key {
 	case commandSummarize, commandAnalyze, commandHaiku, commandWuzhiyin, commandMost, commandVS, commandCCB, commandXmas:
 		return func(ctx context.Context, cmdCtx CommandContext, match CommandMatch) (*OutboundAction, error) {
-			return s.handleAIPromptCommand(ctx, cmdCtx.GroupID, match)
+			return s.handleAIPromptCommand(ctx, cmdCtx, match)
 		}
 	case commandAI:
 		return func(ctx context.Context, cmdCtx CommandContext, match CommandMatch) (*OutboundAction, error) {
@@ -88,7 +88,11 @@ func (s *Service) buildCommandHandler(key commandKey) commandHandler {
 		}
 	case commandFaceID:
 		return func(ctx context.Context, cmdCtx CommandContext, match CommandMatch) (*OutboundAction, error) {
-			return s.handleFaceIDCommand(ctx, cmdCtx.GroupID, cmdCtx.MessageID, match)
+			targetMessageID := cmdCtx.MessageID
+			if cmdCtx.ReplyID != "" {
+				targetMessageID = cmdCtx.ReplyID
+			}
+			return s.handleFaceIDCommand(ctx, cmdCtx.GroupID, targetMessageID, match)
 		}
 	case commandFaceIDTag:
 		return func(ctx context.Context, cmdCtx CommandContext, match CommandMatch) (*OutboundAction, error) {
@@ -136,7 +140,7 @@ func (s *Service) buildCommandHandler(key commandKey) commandHandler {
 		}
 	case commandGenerateImage:
 		return func(ctx context.Context, cmdCtx CommandContext, match CommandMatch) (*OutboundAction, error) {
-			return s.handleGenerateImageCommand(ctx, cmdCtx.GroupID, match)
+			return s.handleGenerateImageCommand(ctx, cmdCtx, match)
 		}
 	case commandMeme:
 		return func(ctx context.Context, cmdCtx CommandContext, match CommandMatch) (*OutboundAction, error) {
@@ -217,6 +221,7 @@ type CommandMatch struct {
 type CommandContext struct {
 	GroupID    string
 	MessageID  string
+	ReplyID    string
 	SenderID   string
 	RawMessage string
 }
@@ -229,9 +234,19 @@ func CommandContextFromGroupMessageEvent(event *napcat.GroupMessageEvent) Comman
 	if senderID == "" {
 		senderID = strings.TrimSpace(event.UserID.String())
 	}
+	replyID := ""
+	for _, seg := range event.Message.Segments {
+		if seg.Type == napcat.SegmentTypeReply {
+			if id := strings.TrimSpace(seg.Data.ID.String()); id != "" {
+				replyID = id
+				break
+			}
+		}
+	}
 	return CommandContext{
 		GroupID:    event.GroupID.String(),
 		MessageID:  event.MessageID.String(),
+		ReplyID:    replyID,
 		SenderID:   senderID,
 		RawMessage: strings.TrimSpace(event.RawMessage),
 	}

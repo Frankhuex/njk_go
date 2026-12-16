@@ -38,6 +38,8 @@ type Service struct {
 	pending         *pendingRequests
 	lastAIMu        sync.Mutex
 	lastAI          map[string]time.Time
+	njkAnchorMu     sync.Mutex
+	njkAnchors      map[string]njkHistoryAnchor
 	memeInFlightMu  sync.Mutex
 	memeInFlight    map[string]struct{}
 	contextUpdateMu sync.Mutex
@@ -59,6 +61,7 @@ func NewService(cfg config.Config, store *pgstore.Store, aiClient AICompleter, f
 		imageStore:     imagestore.NewClient(".", cfg.MyURL),
 		pending:        &pendingRequests{items: make(map[string]*pendingRequest)},
 		lastAI:         map[string]time.Time{},
+		njkAnchors:     map[string]njkHistoryAnchor{},
 		memeInFlight:   map[string]struct{}{},
 		contextLocks:   map[string]*sync.Mutex{},
 	}

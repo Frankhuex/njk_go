@@ -16,33 +16,43 @@ import (
 
 const maxAIHistoryMessages = 500
 
-func parseAIHistoryCount(value string) int {
+func parseAIHistoryCount(value string) (int, bool) {
 	count, err := strconv.Atoi(value)
 	if err != nil || count > maxAIHistoryMessages {
-		return maxAIHistoryMessages
+		return 0, false
 	}
-	return count
+	return count, true
 }
 
-func (s *Service) handleAIPromptCommand(ctx context.Context, groupID string, match CommandMatch) (*OutboundAction, error) {
-	count := parseAIHistoryCount(match.Groups[1])
-	history, err := s.store.RecentMessageAndImages(ctx, groupID, count)
+func (s *Service) handleAIPromptCommand(ctx context.Context, cmdCtx CommandContext, match CommandMatch) (*OutboundAction, error) {
+	count, ok := parseAIHistoryCount(match.Groups[1])
+	if !ok {
+		return simpleOutbound(cmdCtx.GroupID, fmt.Sprintf("最多%d条", maxAIHistoryMessages)), nil
+	}
+	history, err := s.store.RecentMessageAndImages(ctx, cmdCtx.GroupID, count)
 	if err != nil {
 		return nil, err
 	}
 	if len(history) == 0 {
-		return insufficientHistory(groupID), nil
+		return insufficientHistory(cmdCtx.GroupID), nil
 	}
 	textPrompt, imageURLs := buildMultimodalPrompt(history)
-	result, err := s.completeCommand(ctx, groupID, match.Command, textPrompt, imageURLs, nil)
+	latestReplyID := history[len(history)-1].Message.ReplyID
+	if targeted, ok := s.resolveReplyTargetImages(ctx, cmdCtx.GroupID, cmdCtx.ReplyID, latestReplyID, true); ok {
+		imageURLs = targeted
+	}
+	result, err := s.completeCommand(ctx, cmdCtx.GroupID, match.Command, textPrompt, imageURLs, nil)
 	if err != nil {
 		return nil, err
 	}
-	return simpleOutbound(groupID, result), nil
+	return simpleOutbound(cmdCtx.GroupID, result), nil
 }
 
 func (s *Service) handleAICommand(ctx context.Context, cmdCtx CommandContext, match CommandMatch) (*OutboundAction, error) {
-	count := parseAIHistoryCount(match.Groups[1])
+	count, ok := parseAIHistoryCount(match.Groups[1])
+	if !ok {
+		return simpleOutbound(cmdCtx.GroupID, fmt.Sprintf("最多%d条", maxAIHistoryMessages)), nil
+	}
 	history, err := s.store.RecentMessageAndImages(ctx, cmdCtx.GroupID, count)
 	if err != nil {
 		return nil, err
@@ -53,6 +63,10 @@ func (s *Service) handleAICommand(ctx context.Context, cmdCtx CommandContext, ma
 	formattedHistory := formatStoredMessagesWithImages(history)
 	historyPrompt := strings.Join(formattedHistory, "\n")
 	_, imageURLs := buildMultimodalPrompt(history)
+	latestReplyID := history[len(history)-1].Message.ReplyID
+	if targeted, ok := s.resolveReplyTargetImages(ctx, cmdCtx.GroupID, cmdCtx.ReplyID, latestReplyID, true); ok {
+		imageURLs = targeted
+	}
 	result, err := s.completeCommand(ctx, cmdCtx.GroupID, match.Command, historyPrompt, imageURLs, nil)
 	if err != nil {
 		return nil, err
@@ -78,9 +92,13 @@ func (s *Service) handleAICCommand(ctx context.Context, cmdCtx CommandContext) (
 		return nil, err
 	}
 	historyPrompt := strings.Join(formatStoredMessages(history), "\n")
-	imageURLs, err := s.messageImagesSince(ctx, cmdCtx.GroupID, start)
-	if err != nil {
-		return nil, err
+	latestReplyID := history[len(history)-1].ReplyID
+	imageURLs, targeted := s.resolveReplyTargetImages(ctx, cmdCtx.GroupID, cmdCtx.ReplyID, latestReplyID, true)
+	if !targeted {
+		imageURLs, err = s.messageImagesSince(ctx, cmdCtx.GroupID, start)
+		if err != nil {
+			return nil, err
+		}
 	}
 	result, err := s.completeCommand(ctx, cmdCtx.GroupID, command, historyPrompt, imageURLs, nil)
 	if err != nil {
@@ -98,15 +116,42 @@ func (s *Service) handleReportCommand(ctx context.Context, groupID string, match
 	return simpleOutbound(groupID, formatReport(stats, dayNum, 10)), nil
 }
 
-func (s *Service) GenerateNJKReply(ctx context.Context, cmdCtx CommandContext) (*OutboundAction, error) {
+func (s *Service) loadNJKHistory(ctx context.Context, groupID string) ([]pgstore.MessageWithImages, error) {
+	now := time.Now()
+	if anchor, ok := s.getNJKAnchor(groupID); ok && !anchor.AnchorTime.IsZero() && now.Sub(anchor.LastUsedAt) <= njkAnchorTTL {
+		history, err := s.store.MessageAndImagesSince(ctx, groupID, anchor.AnchorTime)
+		if err != nil {
+			return nil, err
+		}
+		if len(history) > 0 && len(history) <= njkAnchorHistoryMax {
+			s.setNJKAnchor(groupID, anchor.AnchorTime, now)
+			log.Printf("【NJK锚点窗口命中】group=%s count=%d anchor=%s", groupID, len(history), anchor.AnchorTime.Format(time.RFC3339))
+			return history, nil
+		}
+		log.Printf("【NJK锚点窗口超限重置】group=%s count=%d max=%d", groupID, len(history), njkAnchorHistoryMax)
+	}
+
 	count := urand.Range(njkInitialHistoryMin, njkInitialHistoryMax)
-	history, err := s.store.RecentMessageAndImages(ctx, cmdCtx.GroupID, count)
+	history, err := s.store.RecentMessageAndImages(ctx, groupID, count)
+	if err != nil {
+		return nil, err
+	}
+	if len(history) > 0 {
+		s.setNJKAnchor(groupID, history[0].Message.Time, now)
+		log.Printf("【NJK锚点窗口初始化】group=%s target=%d actual=%d anchor=%s", groupID, count, len(history), history[0].Message.Time.Format(time.RFC3339))
+	}
+	return history, nil
+}
+
+func (s *Service) GenerateNJKReply(ctx context.Context, cmdCtx CommandContext) (*OutboundAction, error) {
+	history, err := s.loadNJKHistory(ctx, cmdCtx.GroupID)
 	if err != nil {
 		return nil, err
 	}
 	if len(history) == 0 {
 		return nil, nil
 	}
+	count := len(history)
 
 	formattedHistory := formatStoredMessagesWithImages(history)
 	textHistory := strings.Join(formattedHistory, "\n")
@@ -131,7 +176,7 @@ func (s *Service) GenerateNJKReply(ctx context.Context, cmdCtx CommandContext) (
 	switch action {
 	case njkGateActionMemory:
 		memoryNote, _ := s.resolveMemoryRecall(ctx, cmdCtx.GroupID, textHistory, gateDecision)
-		return s.generateNJKTextReply(ctx, cmdCtx.GroupID, history, memoryNote, groupMemory)
+		return s.generateNJKTextReply(ctx, cmdCtx.GroupID, cmdCtx.ReplyID, history, memoryNote, groupMemory)
 
 	case njkGateActionMoreContext:
 		expandedMin := njkExpandedHistoryMin
@@ -146,7 +191,7 @@ func (s *Service) GenerateNJKReply(ctx context.Context, cmdCtx CommandContext) (
 			log.Printf("【NJK更多上文生效】group=%s initial=%d target=%d actual=%d", cmdCtx.GroupID, count, expandedCount, len(expandedHistory))
 			history = expandedHistory
 		}
-		return s.generateNJKTextReply(ctx, cmdCtx.GroupID, history, "", groupMemory)
+		return s.generateNJKTextReply(ctx, cmdCtx.GroupID, cmdCtx.ReplyID, history, "", groupMemory)
 
 	case njkGateActionMeme:
 		if imageURL, phash, ok := s.pickMemeWithRandomFallback(ctx, cmdCtx.GroupID, memeKeywords); ok {
@@ -195,11 +240,11 @@ func (s *Service) GenerateNJKReply(ctx context.Context, cmdCtx CommandContext) (
 		return nil, nil
 
 	default:
-		return s.generateNJKTextReply(ctx, cmdCtx.GroupID, history, "", groupMemory)
+		return s.generateNJKTextReply(ctx, cmdCtx.GroupID, cmdCtx.ReplyID, history, "", groupMemory)
 	}
 }
 
-func (s *Service) generateNJKTextReply(ctx context.Context, groupID string, history []pgstore.MessageWithImages, extraContextNote string, groupMemory string) (*OutboundAction, error) {
+func (s *Service) generateNJKTextReply(ctx context.Context, groupID string, cmdReplyID string, history []pgstore.MessageWithImages, extraContextNote string, groupMemory string) (*OutboundAction, error) {
 	command, err := s.aiCommand(commandNJK)
 	if err != nil {
 		return nil, err
@@ -211,6 +256,13 @@ func (s *Service) generateNJKTextReply(ctx context.Context, groupID string, hist
 		historyPrompt = historyPrompt + "\n" + strings.TrimSpace(extraContextNote)
 	}
 	_, imageURLs := buildMultimodalPrompt(history)
+	latestReplyID := ""
+	if len(history) > 0 {
+		latestReplyID = history[len(history)-1].Message.ReplyID
+	}
+	if targeted, ok := s.resolveReplyTargetImages(ctx, groupID, cmdReplyID, latestReplyID, true); ok {
+		imageURLs = targeted
+	}
 
 	var result string
 	for i := 0; i < 5; i++ {
