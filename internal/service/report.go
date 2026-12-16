@@ -26,7 +26,7 @@ func formatReport(stats *pgstore.ReportStats, dayNum int, limit int) string {
 	}
 
 	if len(stats.TopChattedDates) > 0 {
-		lines = append(lines, "🔥 【最活跃的日期】")
+		lines = append(lines, "🔥 【最活跃日期】")
 		for i, item := range stats.TopChattedDates {
 			lines = append(lines, fmt.Sprintf(" %d. %s (%d条)", i+1, utime.FormatDisplayDate(item.Date), item.Count))
 		}
@@ -34,7 +34,7 @@ func formatReport(stats *pgstore.ReportStats, dayNum int, limit int) string {
 	}
 
 	if len(stats.LatestChatted) > 0 {
-		lines = append(lines, "🌙 【熬夜之巅 (最晚发言)】")
+		lines = append(lines, "🌙 【熬夜之巅】")
 		for i, item := range stats.LatestChatted {
 			lines = append(lines, fmt.Sprintf(" %d. %s - %s", i+1, item.FullTime, item.Sender))
 		}
@@ -42,17 +42,39 @@ func formatReport(stats *pgstore.ReportStats, dayNum int, limit int) string {
 		lines = append(lines, "")
 	}
 
+	appendUserRankSection := func(title string, items []pgstore.ReportUserCount, unit string) {
+		if len(items) == 0 {
+			return
+		}
+		lines = append(lines, title)
+		for i, item := range items {
+			name := item.Nickname
+			if name == "" {
+				name = item.UserID
+			}
+			lines = append(lines, fmt.Sprintf(" %d. %s (%d%s)", i+1, name, item.Count, unit))
+		}
+		lines = append(lines, "")
+	}
+
+	appendUserRankSection("💬 【发言最多】", stats.TopSenders, "条")
+	appendUserRankSection("📅 【出勤最多】", stats.TopActiveDaysUsers, "天")
+	appendUserRankSection("🖼️ 【发图最多】", stats.TopImageSenders, "张")
+
 	if len(stats.TopAttedUsers) > 0 {
-		lines = append(lines, "📢 【社交核心 (被@最多)】")
+		lines = append(lines, "📢 【被@最多】")
 		for i, item := range stats.TopAttedUsers {
 			name := item.Nickname
 			if name == "" {
 				name = item.UserID
 			}
-			lines = append(lines, fmt.Sprintf(" %d. %s(%s) (%d次)", i+1, name, item.UserID, item.Count))
+			lines = append(lines, fmt.Sprintf(" %d. %s (%d次)", i+1, name, item.Count))
 		}
 		lines = append(lines, "")
 	}
+
+	appendUserRankSection("👍 【贴face最多】", stats.TopEmojiLikers, "次")
+	appendUserRankSection("🌟 【被贴face最多】", stats.TopEmojiLikedUsers, "次")
 
 	if len(stats.TopFaces) > 0 {
 		lines = append(lines, "😎 【顶流face】")
@@ -66,6 +88,19 @@ func formatReport(stats *pgstore.ReportStats, dayNum int, limit int) string {
 		lines = append(lines, "")
 	}
 
+	if stats.TopDuplicateImage != nil && stats.TopDuplicateImage.Count > 1 {
+		sender := strings.TrimSpace(stats.TopDuplicateImage.SenderName)
+		if sender == "" {
+			sender = "有人"
+		}
+		lines = append(
+			lines,
+			"🇫🇷 【最常被🇫🇷】",
+			fmt.Sprintf(" 🇫🇷%d遍了。%s在%s就🇫🇷了。", stats.TopDuplicateImage.Count, sender, utime.FormatDisplayTime(stats.TopDuplicateImage.FirstSentAt)),
+			"",
+		)
+	}
+
 	if len(stats.TopNailongUsers) > 0 {
 		lines = append(lines, "[CQ:face,id=38] 【奶龙大王】")
 		for i, item := range stats.TopNailongUsers {
@@ -73,12 +108,22 @@ func formatReport(stats *pgstore.ReportStats, dayNum int, limit int) string {
 			if name == "" {
 				name = item.UserID
 			}
-			lines = append(lines, fmt.Sprintf(" %d. %s(%s) (%d次)", i+1, name, item.UserID, item.Count))
+			lines = append(lines, fmt.Sprintf(" %d. %s (%d次)", i+1, name, item.Count))
 		}
 		lines = append(lines, "")
 	}
 
-	if len(stats.TopChattedDates) == 0 && len(stats.LatestChatted) == 0 && len(stats.TopAttedUsers) == 0 && len(stats.TopFaces) == 0 && len(stats.TopNailongUsers) == 0 {
+	if len(stats.TopChattedDates) == 0 &&
+		len(stats.LatestChatted) == 0 &&
+		len(stats.TopAttedUsers) == 0 &&
+		len(stats.TopSenders) == 0 &&
+		len(stats.TopActiveDaysUsers) == 0 &&
+		len(stats.TopImageSenders) == 0 &&
+		len(stats.TopEmojiLikers) == 0 &&
+		len(stats.TopEmojiLikedUsers) == 0 &&
+		stats.TopDuplicateImage == nil &&
+		len(stats.TopFaces) == 0 &&
+		len(stats.TopNailongUsers) == 0 {
 		lines = append(lines, fmt.Sprintf("💡 最近 %d 天内暂无可展示的排行数据", limit), "")
 	}
 

@@ -816,16 +816,134 @@ func (s *Store) ReportStats(ctx context.Context, groupID string, start time.Time
 		return nil, err
 	}
 
+	var topSenders []ReportUserCount
+	if err := s.db.WithContext(ctx).Raw(`
+		SELECT COALESCE(u.nickname, '') AS nickname, m.sender_id AS user_id, COUNT(*) AS count
+		FROM message m
+		LEFT JOIN "user" u ON m.sender_id = u.user_id
+		WHERE m.group_id = ? AND m.time >= ?
+		  AND m.sender_id IS NOT NULL AND m.sender_id <> ''
+		GROUP BY m.sender_id, u.nickname
+		ORDER BY count DESC, m.sender_id ASC
+		LIMIT ?
+	`, groupID, start, limit).Scan(&topSenders).Error; err != nil {
+		return nil, err
+	}
+
+	var topActiveDaysUsers []ReportUserCount
+	if err := s.db.WithContext(ctx).Raw(`
+		SELECT COALESCE(u.nickname, '') AS nickname, m.sender_id AS user_id, COUNT(DISTINCT DATE(m.time - interval '5 hours')) AS count
+		FROM message m
+		LEFT JOIN "user" u ON m.sender_id = u.user_id
+		WHERE m.group_id = ? AND m.time >= ?
+		  AND m.sender_id IS NOT NULL AND m.sender_id <> ''
+		GROUP BY m.sender_id, u.nickname
+		ORDER BY count DESC, m.sender_id ASC
+		LIMIT ?
+	`, groupID, start, limit).Scan(&topActiveDaysUsers).Error; err != nil {
+		return nil, err
+	}
+
+	var topImageSenders []ReportUserCount
+	if err := s.db.WithContext(ctx).Raw(`
+		SELECT COALESCE(u.nickname, '') AS nickname, m.sender_id AS user_id, COUNT(i.id) AS count
+		FROM image i
+		JOIN message m ON i.message_id = m.message_id
+		LEFT JOIN "user" u ON m.sender_id = u.user_id
+		WHERE m.group_id = ? AND m.time >= ?
+		  AND m.sender_id IS NOT NULL AND m.sender_id <> ''
+		GROUP BY m.sender_id, u.nickname
+		ORDER BY count DESC, m.sender_id ASC
+		LIMIT ?
+	`, groupID, start, limit).Scan(&topImageSenders).Error; err != nil {
+		return nil, err
+	}
+
+	var topEmojiLikers []ReportUserCount
+	if err := s.db.WithContext(ctx).Raw(`
+		SELECT COALESCE(u.nickname, '') AS nickname, el.user_id AS user_id, COUNT(el.id) AS count
+		FROM emoji_like el
+		JOIN message m ON el.message_id = m.message_id
+		LEFT JOIN "user" u ON el.user_id = u.user_id
+		WHERE m.group_id = ? AND m.time >= ?
+		  AND el.user_id IS NOT NULL AND el.user_id <> ''
+		GROUP BY el.user_id, u.nickname
+		ORDER BY count DESC, el.user_id ASC
+		LIMIT ?
+	`, groupID, start, limit).Scan(&topEmojiLikers).Error; err != nil {
+		return nil, err
+	}
+
+	var topEmojiLikedUsers []ReportUserCount
+	if err := s.db.WithContext(ctx).Raw(`
+		SELECT COALESCE(u.nickname, '') AS nickname, m.sender_id AS user_id, COUNT(el.id) AS count
+		FROM emoji_like el
+		JOIN message m ON el.message_id = m.message_id
+		LEFT JOIN "user" u ON m.sender_id = u.user_id
+		WHERE m.group_id = ? AND m.time >= ?
+		  AND m.sender_id IS NOT NULL AND m.sender_id <> ''
+		GROUP BY m.sender_id, u.nickname
+		ORDER BY count DESC, m.sender_id ASC
+		LIMIT ?
+	`, groupID, start, limit).Scan(&topEmojiLikedUsers).Error; err != nil {
+		return nil, err
+	}
+
+	var dupImages []ReportDuplicateImage
+	if err := s.db.WithContext(ctx).Raw(`
+		SELECT
+			ranked.image_hash,
+			ranked.count,
+			first_msg.time AS first_sent_at,
+			COALESCE(NULLIF(first_msg.card, ''), NULLIF(u.nickname, ''), COALESCE(first_msg.sender_id, '')) AS sender_name
+		FROM (
+			SELECT i.image_hash, COUNT(*) AS count, MIN(m.time) AS first_time
+			FROM image i
+			JOIN message m ON i.message_id = m.message_id
+			WHERE m.group_id = ? AND m.time >= ?
+			  AND i.image_hash IS NOT NULL AND i.image_hash <> ''
+			  AND NOT EXISTS (
+				  SELECT 1 FROM img_whitelist w WHERE w.image_hash = i.image_hash
+			  )
+			GROUP BY i.image_hash
+			HAVING COUNT(*) > 1
+			ORDER BY count DESC, first_time ASC
+			LIMIT 1
+		) ranked
+		JOIN LATERAL (
+			SELECT m.time, m.card, m.sender_id
+			FROM image i
+			JOIN message m ON i.message_id = m.message_id
+			WHERE m.group_id = ? AND m.time >= ?
+			  AND i.image_hash = ranked.image_hash
+			ORDER BY m.time ASC, i.id ASC
+			LIMIT 1
+		) first_msg ON TRUE
+		LEFT JOIN "user" u ON first_msg.sender_id = u.user_id
+	`, groupID, start, groupID, start).Scan(&dupImages).Error; err != nil {
+		return nil, err
+	}
+	var topDuplicateImage *ReportDuplicateImage
+	if len(dupImages) > 0 {
+		topDuplicateImage = &dupImages[0]
+	}
+
 	return &ReportStats{
-		GroupName:       group.GroupName,
-		MessageCount:    total,
-		TopChattedDates: days,
-		LatestChatted:   nightRank,
-		TopAttedUsers:   atted,
-		TopFaces:        topFaces,
-		TopNailongUsers: nailongUsers,
-		StartDate:       start,
-		EndDate:         time.Now(),
+		GroupName:          group.GroupName,
+		MessageCount:       total,
+		TopChattedDates:    days,
+		LatestChatted:      nightRank,
+		TopAttedUsers:      atted,
+		TopSenders:         topSenders,
+		TopActiveDaysUsers: topActiveDaysUsers,
+		TopImageSenders:    topImageSenders,
+		TopEmojiLikers:     topEmojiLikers,
+		TopEmojiLikedUsers: topEmojiLikedUsers,
+		TopDuplicateImage:  topDuplicateImage,
+		TopFaces:           topFaces,
+		TopNailongUsers:    nailongUsers,
+		StartDate:          start,
+		EndDate:            time.Now(),
 	}, nil
 }
 
@@ -868,15 +986,21 @@ type MessageWithImages struct {
 }
 
 type ReportStats struct {
-	GroupName       string
-	MessageCount    int64
-	TopChattedDates []ReportDay
-	LatestChatted   []ReportNight
-	TopAttedUsers   []ReportAtUser
-	TopFaces        []ReportFace
-	TopNailongUsers []ReportNailongUser
-	StartDate       time.Time
-	EndDate         time.Time
+	GroupName          string
+	MessageCount       int64
+	TopChattedDates    []ReportDay
+	LatestChatted      []ReportNight
+	TopAttedUsers      []ReportAtUser
+	TopSenders         []ReportUserCount
+	TopActiveDaysUsers []ReportUserCount
+	TopImageSenders    []ReportUserCount
+	TopEmojiLikers     []ReportUserCount
+	TopEmojiLikedUsers []ReportUserCount
+	TopDuplicateImage  *ReportDuplicateImage
+	TopFaces           []ReportFace
+	TopNailongUsers    []ReportNailongUser
+	StartDate          time.Time
+	EndDate            time.Time
 }
 
 type ReportDay struct {
@@ -905,6 +1029,19 @@ type ReportNailongUser struct {
 	Nickname string `gorm:"column:nickname"`
 	UserID   string `gorm:"column:user_id"`
 	Count    int64  `gorm:"column:count"`
+}
+
+type ReportUserCount struct {
+	Nickname string `gorm:"column:nickname"`
+	UserID   string `gorm:"column:user_id"`
+	Count    int64  `gorm:"column:count"`
+}
+
+type ReportDuplicateImage struct {
+	ImageHash   string    `gorm:"column:image_hash"`
+	Count       int64     `gorm:"column:count"`
+	FirstSentAt time.Time `gorm:"column:first_sent_at"`
+	SenderName  string    `gorm:"column:sender_name"`
 }
 
 type nightRow struct {
