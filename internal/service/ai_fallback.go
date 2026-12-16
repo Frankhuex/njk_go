@@ -44,23 +44,88 @@ func (s *Service) completeWithMultimodalFallback(ctx context.Context, groupID st
 		return "", err
 	}
 
-	log.Printf("【多模态降级到最新图】group=%s images=%d err=%v", groupID, len(filteredImageURLs), err)
-	latestOnly := []string{filteredImageURLs[len(filteredImageURLs)-1]}
-	result, latestErr := s.aiClient.CompleteMultimodal(ctx, systemPrompt, text, latestOnly, temperature)
-	if latestErr == nil {
-		return result, nil
+	if len(filteredImageURLs) > 1 {
+		log.Printf("【多模态降级到最新图】group=%s images=%d err=%v", groupID, len(filteredImageURLs), err)
+		latestOnly := []string{filteredImageURLs[len(filteredImageURLs)-1]}
+		result, latestErr := s.aiClient.CompleteMultimodal(ctx, systemPrompt, text, latestOnly, temperature)
+		if latestErr == nil {
+			return result, nil
+		}
+
+		if errors.Is(latestErr, ai.ErrHighRiskRejection) {
+			return "", latestErr
+		}
+
+		log.Printf("【多模态回退单模态】group=%s latest_image=1 err=%v", groupID, latestErr)
+		fallbackResult, fallbackErr := s.aiClient.Complete(ctx, systemPrompt, text, temperature)
+		if fallbackErr != nil {
+			return "", fmt.Errorf("multimodal failed: %v; latest-image multimodal failed: %v; fallback failed: %w", err, latestErr, fallbackErr)
+		}
+		return fallbackResult, nil
 	}
 
-	if errors.Is(latestErr, ai.ErrHighRiskRejection) {
-		return "", latestErr
-	}
-
-	log.Printf("【多模态回退单模态】group=%s latest_image=1 err=%v", groupID, latestErr)
+	log.Printf("【多模态回退单模态】group=%s images=1 err=%v", groupID, err)
 	fallbackResult, fallbackErr := s.aiClient.Complete(ctx, systemPrompt, text, temperature)
 	if fallbackErr != nil {
-		return "", fmt.Errorf("multimodal failed: %v; latest-image multimodal failed: %v; fallback failed: %w", err, latestErr, fallbackErr)
+		return "", fmt.Errorf("multimodal failed: %v; fallback failed: %w", err, fallbackErr)
 	}
 	return fallbackResult, nil
+}
+
+func (s *Service) resolveReplyTargetImages(ctx context.Context, groupID string, cmdReplyID string, latestStoredReplyID string, forMultimodal bool) ([]string, bool) {
+	if s == nil || s.store == nil {
+		return nil, false
+	}
+
+	type replyCandidate struct {
+		source  string
+		replyID string
+	}
+	candidates := make([]replyCandidate, 0, 2)
+	if id := strings.TrimSpace(cmdReplyID); id != "" {
+		candidates = append(candidates, replyCandidate{source: "command_reply", replyID: id})
+	}
+	if id := strings.TrimSpace(latestStoredReplyID); id != "" && (len(candidates) == 0 || candidates[0].replyID != id) {
+		candidates = append(candidates, replyCandidate{source: "latest_message_reply", replyID: id})
+	}
+
+	for _, cand := range candidates {
+		images, err := s.store.MessageImagesByMessageID(ctx, groupID, cand.replyID)
+		if err != nil {
+			log.Printf("【回复精准选图查询失败】group=%s source=%s reply_id=%s err=%v", groupID, cand.source, cand.replyID, err)
+			continue
+		}
+		urls := make([]string, 0, len(images))
+		seen := make(map[string]struct{}, len(images))
+		for _, img := range images {
+			if img.URL == nil {
+				continue
+			}
+			rawURL := strings.TrimSpace(*img.URL)
+			if rawURL == "" {
+				continue
+			}
+			if _, exists := seen[rawURL]; exists {
+				continue
+			}
+			if forMultimodal {
+				resolved, ok := s.resolveMultimodalImageURL(rawURL)
+				if !ok {
+					continue
+				}
+				seen[rawURL] = struct{}{}
+				urls = append(urls, resolved)
+				continue
+			}
+			seen[rawURL] = struct{}{}
+			urls = append(urls, rawURL)
+		}
+		if len(urls) > 0 {
+			log.Printf("【回复精准选图命中】group=%s source=%s reply_id=%s images=%d", groupID, cand.source, cand.replyID, len(urls))
+			return urls, true
+		}
+	}
+	return nil, false
 }
 
 func (s *Service) resolveMultimodalImageURL(imageURL string) (string, bool) {

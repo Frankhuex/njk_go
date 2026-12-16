@@ -77,6 +77,9 @@ func TestFormatReportDropsTopicAndWordSections(t *testing.T) {
 		TopNailongUsers: []pgstore.ReportNailongUser{
 			{Nickname: "乙", UserID: "2", Count: 7},
 		},
+		TopNailongFinders: []pgstore.ReportNailongUser{
+			{Nickname: "丙", UserID: "3", Count: 6},
+		},
 		StartDate: time.Date(2026, 4, 10, 5, 0, 0, 0, time.Local),
 		EndDate:   time.Date(2026, 4, 16, 1, 0, 0, 0, time.Local),
 	}, 6, 5)
@@ -119,6 +122,9 @@ func TestFormatReportDropsTopicAndWordSections(t *testing.T) {
 	}
 	if !strings.Contains(report, "奶龙大王") || !strings.Contains(report, " 1. 乙 (7次)") {
 		t.Fatalf("unexpected report nailong section:\n%s", report)
+	}
+	if !strings.Contains(report, "鉴奶龙大王") || !strings.Contains(report, " 1. 丙 (6次)") {
+		t.Fatalf("unexpected report nailong finders section:\n%s", report)
 	}
 	if strings.Contains(report, "T00:00:00") || strings.Contains(report, "UTC") {
 		t.Fatal("report should not contain raw time suffixes")

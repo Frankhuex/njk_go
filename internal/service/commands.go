@@ -56,7 +56,7 @@ func (s *Service) buildCommandHandler(key commandKey) commandHandler {
 	switch key {
 	case commandSummarize, commandAnalyze, commandHaiku, commandWuzhiyin, commandMost, commandVS, commandCCB, commandXmas:
 		return func(ctx context.Context, cmdCtx CommandContext, match CommandMatch) (*OutboundAction, error) {
-			return s.handleAIPromptCommand(ctx, cmdCtx.GroupID, match)
+			return s.handleAIPromptCommand(ctx, cmdCtx, match)
 		}
 	case commandAI:
 		return func(ctx context.Context, cmdCtx CommandContext, match CommandMatch) (*OutboundAction, error) {
@@ -140,7 +140,7 @@ func (s *Service) buildCommandHandler(key commandKey) commandHandler {
 		}
 	case commandGenerateImage:
 		return func(ctx context.Context, cmdCtx CommandContext, match CommandMatch) (*OutboundAction, error) {
-			return s.handleGenerateImageCommand(ctx, cmdCtx.GroupID, match)
+			return s.handleGenerateImageCommand(ctx, cmdCtx, match)
 		}
 	case commandMeme:
 		return func(ctx context.Context, cmdCtx CommandContext, match CommandMatch) (*OutboundAction, error) {

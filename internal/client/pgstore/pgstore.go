@@ -343,7 +343,7 @@ func (s *Store) RecentMessages(ctx context.Context, groupID string, limit int) (
 	var rows []StoredMessage
 	err := s.db.WithContext(ctx).
 		Table(`message AS m`).
-		Select(`m.message_id, m.time, COALESCE(m.sender_id, '') AS sender_id, COALESCE(u.nickname, '') AS nickname, COALESCE(m.card, '') AS card, COALESCE(m.text, '') AS text, COALESCE(m.raw_message, '') AS raw_message, COALESCE(m.raw_json::text, '') AS raw_json`).
+		Select(`m.message_id, m.time, COALESCE(m.sender_id, '') AS sender_id, COALESCE(u.nickname, '') AS nickname, COALESCE(m.card, '') AS card, COALESCE(m.text, '') AS text, COALESCE(m.reply_id, '') AS reply_id, COALESCE(m.raw_message, '') AS raw_message, COALESCE(m.raw_json::text, '') AS raw_json`).
 		Joins(`LEFT JOIN "user" u ON m.sender_id = u.user_id`).
 		Where("m.group_id = ?", groupID).
 		Order("m.time DESC").
@@ -376,6 +376,28 @@ func (s *Store) RecentMessageImages(ctx context.Context, groupID string, limit i
 		Where("i.message_id IN (?)", recentMessageIDs).
 		Order("m.time ASC, i.id ASC").
 		Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
+func (s *Store) MessageImagesByMessageID(ctx context.Context, groupID string, messageID string) ([]model.Image, error) {
+	messageID = strings.TrimSpace(messageID)
+	if messageID == "" {
+		return nil, nil
+	}
+
+	var rows []model.Image
+	query := s.db.WithContext(ctx).
+		Table(`image AS i`).
+		Select(`i.id, i.message_id, i.image_hash, i.url`).
+		Joins(`JOIN message m ON i.message_id = m.message_id`).
+		Where("i.message_id = ?", messageID)
+	if strings.TrimSpace(groupID) != "" {
+		query = query.Where("m.group_id = ?", groupID)
+	}
+	err := query.Order("i.id ASC").Scan(&rows).Error
 	if err != nil {
 		return nil, err
 	}
@@ -690,7 +712,7 @@ func (s *Store) MessagesSince(ctx context.Context, groupID string, start time.Ti
 	var rows []StoredMessage
 	err := s.db.WithContext(ctx).
 		Table(`message AS m`).
-		Select(`m.message_id, m.time, COALESCE(m.sender_id, '') AS sender_id, COALESCE(u.nickname, '') AS nickname, COALESCE(m.card, '') AS card, COALESCE(m.text, '') AS text, COALESCE(m.raw_message, '') AS raw_message, COALESCE(m.raw_json::text, '') AS raw_json`).
+		Select(`m.message_id, m.time, COALESCE(m.sender_id, '') AS sender_id, COALESCE(u.nickname, '') AS nickname, COALESCE(m.card, '') AS card, COALESCE(m.text, '') AS text, COALESCE(m.reply_id, '') AS reply_id, COALESCE(m.raw_message, '') AS raw_message, COALESCE(m.raw_json::text, '') AS raw_json`).
 		Joins(`LEFT JOIN "user" u ON m.sender_id = u.user_id`).
 		Where("m.group_id = ? AND m.time >= ?", groupID, start).
 		Order("m.time ASC").
@@ -813,6 +835,21 @@ func (s *Store) ReportStats(ctx context.Context, groupID string, start time.Time
 		GROUP BY m.sender_id, u.nickname
 		ORDER BY count DESC, m.sender_id ASC
 	`, groupID, start).Scan(&nailongUsers).Error; err != nil {
+		return nil, err
+	}
+
+	var nailongFinders []ReportNailongUser
+	if err := s.db.WithContext(ctx).Raw(`
+		SELECT COALESCE(u.nickname, '') AS nickname, el.user_id AS user_id, COUNT(el.id) AS count
+		FROM emoji_like el
+		JOIN message m ON el.message_id = m.message_id
+		LEFT JOIN "user" u ON el.user_id = u.user_id
+		WHERE m.group_id = ? AND m.time >= ?
+		  AND el.face_id = '38'
+		  AND el.user_id IS NOT NULL AND el.user_id <> ''
+		GROUP BY el.user_id, u.nickname
+		ORDER BY count DESC, el.user_id ASC
+	`, groupID, start).Scan(&nailongFinders).Error; err != nil {
 		return nil, err
 	}
 
@@ -942,6 +979,7 @@ func (s *Store) ReportStats(ctx context.Context, groupID string, start time.Time
 		TopDuplicateImage:  topDuplicateImage,
 		TopFaces:           topFaces,
 		TopNailongUsers:    nailongUsers,
+		TopNailongFinders:  nailongFinders,
 		StartDate:          start,
 		EndDate:            time.Now(),
 	}, nil
@@ -954,6 +992,7 @@ type StoredMessage struct {
 	Nickname   string    `gorm:"column:nickname"`
 	Card       string    `gorm:"column:card"`
 	Text       string    `gorm:"column:text"`
+	ReplyID    string    `gorm:"column:reply_id"`
 	RawMessage string    `gorm:"column:raw_message"`
 	RawJSON    string    `gorm:"column:raw_json"`
 }
@@ -999,6 +1038,7 @@ type ReportStats struct {
 	TopDuplicateImage  *ReportDuplicateImage
 	TopFaces           []ReportFace
 	TopNailongUsers    []ReportNailongUser
+	TopNailongFinders  []ReportNailongUser
 	StartDate          time.Time
 	EndDate            time.Time
 }

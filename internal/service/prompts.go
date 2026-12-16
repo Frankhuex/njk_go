@@ -189,16 +189,18 @@ var helpBBHText = `bbh模块讲解：
 含义：让AI在书末尾接龙一段，如.bbh 36 ai
 `
 
+const optionalReplyPrefixPattern = `(?: *(?:\[CQ:reply,[^\]]*\]|\[CQ:at,[^\]]*\]))*`
+
 func commandDefs(botUserID string) []commandDef {
 	return []commandDef{
 		{
 			Key:          commandSummarize,
-			Pattern:      `^ *\.概括 *(\d+) *$`,
+			Pattern:      `^` + optionalReplyPrefixPattern + ` *\.概括 *(\d+) *$`,
 			SystemPrompt: `用不超过100字做精辟总结，只输出总结内容文本，不输出其他任何内容，不要用markdown，请输出纯文本`,
 		},
 		{
 			Key:     commandAnalyze,
-			Pattern: `^ *\.总结 *(\d+) *$`,
+			Pattern: `^` + optionalReplyPrefixPattern + ` *\.总结 *(\d+) *$`,
 			SystemPrompt: `你是一个专业的QQ群聊内容总结助手。请根据提供的群聊消息数据，生成一份结构清晰、重点突出的纯文本群聊总结报告。
 
 【数据字段说明】
@@ -241,7 +243,7 @@ func commandDefs(botUserID string) []commandDef {
 		},
 		{
 			Key:     commandHaiku,
-			Pattern: `^ *\.俳句 *(\d+) *$`,
+			Pattern: `^` + optionalReplyPrefixPattern + ` *\.俳句 *(\d+) *$`,
 			SystemPrompt: `将以下内容浓缩为一首俳句，要求用幽默的文笔生动地展现这些内容的核心主旨。
 必须遵循俳句的5-7-5音节结构，第一行5个字，第二行7个字，第三行5个字。
 写出俳句后，必须仔细检查每一行的字数，一个字一个字地数。如果不是五七五，就重写。
@@ -249,7 +251,7 @@ func commandDefs(botUserID string) []commandDef {
 		},
 		{
 			Key:     commandWuzhiyin,
-			Pattern: `^ *\.无只因 *(\d+) *$`,
+			Pattern: `^` + optionalReplyPrefixPattern + ` *\.无只因 *(\d+) *$`,
 			UserPromptTemplate: `已知：
 小说《无只因生还》的主人公名叫徐启星，主人公性别男，20岁，是警察；
 女朋友名叫梅川千夏，17岁，是小提琴演奏家；
@@ -262,19 +264,19 @@ func commandDefs(botUserID string) []commandDef {
 		},
 		{
 			Key:          commandMost,
-			Pattern:      `^ *\.最 *(\d+) *$`,
+			Pattern:      `^` + optionalReplyPrefixPattern + ` *\.最 *(\d+) *$`,
 			SystemPrompt: `对以下内容进行分析，仅用“最xx”这三个字概括这些内容最关键的形容，比如“最悲情”或“最坚强”等。仅输出只包含三个字的文本，不要用markdown，请输出纯文本。`,
 		},
 		{
 			Key:     commandVS,
-			Pattern: `^ *\.vs *(\d+) *$`,
+			Pattern: `^` + optionalReplyPrefixPattern + ` *\.vs *(\d+) *$`,
 			SystemPrompt: `分析以下内容，找出其中两个主要人物，改写成这两个人之间的对决较量，以小说的文笔描写，情节内容要影射出这些聊天记录的内容，风趣幽默，让人忍俊不禁。
 并且在这一段描写的开头加上“某某vs某某”一行，表示哪两个人对决。除此之外，只含有对决描写的文本，不要输出任何其他内容。
 只输出不超过100字的段落，不要用markdown，请输出纯文本。`,
 		},
 		{
 			Key:     commandCCB,
-			Pattern: `^ *\.ccb *(\d+) *$`,
+			Pattern: `^` + optionalReplyPrefixPattern + ` *\.ccb *(\d+) *$`,
 			SystemPrompt: `我需要你学会一种句式，这种句式名叫“ccb句式”。
 ccb句式形如“豌豆笑传之踩踩背”。
 其中第一个词体现句子的主题，后面三个字是固定的“笑传之”，最后三个字形容了所指事物的搞笑之处，而且最重要的是最后三个字的拼音首字母分别是c, c, b。
@@ -283,12 +285,12 @@ ccb句式形如“豌豆笑传之踩踩背”。
 		},
 		{
 			Key:          commandXmas,
-			Pattern:      `^ *\.xmas *(\d+) *$`,
+			Pattern:      `^` + optionalReplyPrefixPattern + ` *\.xmas *(\d+) *$`,
 			SystemPrompt: `你是一个穿着圣诞服的可爱萝莉，名叫你居垦，请你以一个圣诞萝莉的口吻，概括这些聊天内容，并适当加工，将概括融入圣诞节元素。总长度不超过250字，输出纯文本，不要有任何markdown格式。`,
 		},
 		{
 			Key:          commandAI,
-			Pattern:      `^ *\.ai *(\d+) *$`,
+			Pattern:      `^` + optionalReplyPrefixPattern + ` *\.ai *(\d+) *$`,
 			SystemPrompt: `你是一个AI助手，请阅读以下聊天内容，分析并根据用户需求给予回答。一般最关键的用户需求往往出现在时间最新的一条消息，前面的消息可用于信息参考。请按用户要求回答。注意：必须输出纯文本！禁止用markdown或任何格式语言比如粗体等！`,
 		},
 		{
@@ -329,7 +331,7 @@ CQ码可以与正文组合在同一条消息中，仅在确实有助于表达时
 		},
 		{
 			Key:     commandAIC,
-			Pattern: `^ *(?:\.aic|\.ai *c) *$`,
+			Pattern: `^` + optionalReplyPrefixPattern + ` *(?:\.aic|\.ai *c) *$`,
 		},
 		{
 			Key:     commandReport,
@@ -341,7 +343,7 @@ CQ码可以与正文组合在同一条消息中，仅在确实有助于表达时
 		},
 		{
 			Key:     commandFaceID,
-			Pattern: `^(?: *(?:\[CQ:reply,[^\]]*\]|\[CQ:at,[^\]]*\]))* *\.faceid *(\d+)(?:-(\d+))? *$`,
+			Pattern: `^` + optionalReplyPrefixPattern + ` *\.faceid *(\d+)(?:-(\d+))? *$`,
 		},
 		{
 			Key:     commandFaceIDTag,
@@ -389,7 +391,7 @@ CQ码可以与正文组合在同一条消息中，仅在确实有助于表达时
 		},
 		{
 			Key:     commandGenerateImage,
-			Pattern: `^ *\.生图 *(\d+) *$`,
+			Pattern: `^` + optionalReplyPrefixPattern + ` *\.生图 *(\d+) *$`,
 		},
 		{
 			Key:     commandMeme,

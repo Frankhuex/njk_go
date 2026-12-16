@@ -15,7 +15,8 @@ var imagePromptBracketPattern = regexp.MustCompile(`\[[^\[\]]*\]`)
 
 const defaultImageOnlyPrompt = "基于参考图生成一张风格协调、细节清晰的新图片"
 
-func (s *Service) handleGenerateImageCommand(ctx context.Context, groupID string, match CommandMatch) (*OutboundAction, error) {
+func (s *Service) handleGenerateImageCommand(ctx context.Context, cmdCtx CommandContext, match CommandMatch) (*OutboundAction, error) {
+	groupID := cmdCtx.GroupID
 	if len(match.Groups) < 2 {
 		return simpleOutbound(groupID, "参数错误"), nil
 	}
@@ -33,13 +34,22 @@ func (s *Service) handleGenerateImageCommand(ctx context.Context, groupID string
 	if err != nil {
 		return nil, err
 	}
-	images, err := s.store.RecentMessageImages(ctx, groupID, count)
-	if err != nil {
-		return nil, err
-	}
 
 	prompt := buildImagePromptFromMessages(messages)
-	imageURL := latestImageURL(images)
+	latestReplyID := ""
+	if len(messages) > 0 {
+		latestReplyID = messages[len(messages)-1].ReplyID
+	}
+	var imageURL string
+	if targeted, ok := s.resolveReplyTargetImages(ctx, groupID, cmdCtx.ReplyID, latestReplyID, false); ok {
+		imageURL = targeted[len(targeted)-1]
+	} else {
+		images, err := s.store.RecentMessageImages(ctx, groupID, count)
+		if err != nil {
+			return nil, err
+		}
+		imageURL = latestImageURL(images)
+	}
 	if prompt == "" && imageURL == "" {
 		return simpleOutbound(groupID, "最近消息里没有可用于生图的内容"), nil
 	}
