@@ -148,7 +148,7 @@ func (s *Service) buildCommandHandler(key commandKey) commandHandler {
 		}
 	case commandTag:
 		return func(ctx context.Context, cmdCtx CommandContext, match CommandMatch) (*OutboundAction, error) {
-			return s.handleTagCommand(ctx, cmdCtx)
+			return s.handleTagCommand(ctx, cmdCtx, match)
 		}
 	case commandDice:
 		return func(ctx context.Context, cmdCtx CommandContext, match CommandMatch) (*OutboundAction, error) {

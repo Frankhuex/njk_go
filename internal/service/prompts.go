@@ -74,7 +74,7 @@ type commandDef struct {
 }
 
 const (
-	helpText0 = `NJKv3.5.3指令帮助
+	helpText0 = `NJKv3.5.4指令帮助
 注：以下指令未说明均不保存回答。
 .help n：查看第n条指令内容
 1. 你居垦人格回复
@@ -116,7 +116,7 @@ const (
 .send 正文：发送一条字符串消息，仅去掉指令后的一个空格，指令和发送消息均不入库
 .sendjson JSON：发送一条JSON消息段，指令和发送消息均不入库
 .meme [词...]：搜发随机表情包（留空全库随机，发出的图会保存）
-.tag：引用一条表情包消息，查看对应表情包标签JSON
+.tag [n]：引用表情包消息或查前n条消息，查看对应表情包标签JSON
 .xdy：掷x次y面骰子并求和
 .报告 n：生成前n天的报告
 .model：列出模型配置
@@ -403,7 +403,7 @@ CQ码可以与正文组合在同一条消息中，仅在确实有助于表达时
 		},
 		{
 			Key:     commandTag,
-			Pattern: `^` + optionalReplyPrefixPattern + ` *\.tag *$`,
+			Pattern: `^` + optionalReplyPrefixPattern + ` *\.tag(?: *(\d+))? *$`,
 		},
 		{
 			Key:     commandDice,

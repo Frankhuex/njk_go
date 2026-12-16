@@ -17,23 +17,29 @@ func TestMatchCommandTagVariants(t *testing.T) {
 	}, nil, nil, nil, nil, nil)
 
 	cases := []struct {
-		input   string
-		wantKey commandKey
-		matched bool
+		input     string
+		wantKey   commandKey
+		wantCount string
+		matched   bool
 	}{
-		{".tag", commandTag, true},
-		{"  .tag  ", commandTag, true},
-		{"[CQ:reply,id=999].tag", commandTag, true},
-		{"[CQ:reply,id=999] .tag", commandTag, true},
-		{"[CQ:reply,id=999][CQ:at,qq=12345] .tag", commandTag, true},
-		{"[CQ:reply,id=999] [CQ:at,qq=12345]  .tag ", commandTag, true},
-		{"[CQ:at,qq=12345][CQ:reply,id=999] .tag", commandTag, true},
-		{".Tag", "", false},
-		{".TAG", "", false},
-		{"[CQ:reply,id=999] .TAG", "", false},
-		{".tag extra", "", false},
-		{".meme", commandMeme, true},
-		{".meme 开心", commandMeme, true},
+		{".tag", commandTag, "", true},
+		{"  .tag  ", commandTag, "", true},
+		{".tag 5", commandTag, "5", true},
+		{".tag5", commandTag, "5", true},
+		{" .tag  12 ", commandTag, "12", true},
+		{"[CQ:reply,id=999].tag", commandTag, "", true},
+		{"[CQ:reply,id=999] .tag", commandTag, "", true},
+		{"[CQ:reply,id=999] .tag 3", commandTag, "3", true},
+		{"[CQ:reply,id=999][CQ:at,qq=12345] .tag", commandTag, "", true},
+		{"[CQ:reply,id=999] [CQ:at,qq=12345]  .tag ", commandTag, "", true},
+		{"[CQ:at,qq=12345][CQ:reply,id=999] .tag", commandTag, "", true},
+		{".Tag", "", "", false},
+		{".TAG", "", "", false},
+		{".TAG 5", "", "", false},
+		{"[CQ:reply,id=999] .TAG", "", "", false},
+		{".tag extra", "", "", false},
+		{".meme", commandMeme, "", true},
+		{".meme 开心", commandMeme, "", true},
 	}
 
 	for _, tc := range cases {
@@ -49,6 +55,15 @@ func TestMatchCommandTagVariants(t *testing.T) {
 		}
 		if match.Command.Key != tc.wantKey {
 			t.Fatalf("input=%q got key=%s want=%s", tc.input, match.Command.Key, tc.wantKey)
+		}
+		if tc.wantKey == commandTag {
+			gotCount := ""
+			if len(match.Groups) > 1 {
+				gotCount = match.Groups[1]
+			}
+			if gotCount != tc.wantCount {
+				t.Fatalf("input=%q got count=%q want=%q", tc.input, gotCount, tc.wantCount)
+			}
 		}
 	}
 }
@@ -77,6 +92,33 @@ func TestTagCommandRequiresReply(t *testing.T) {
 	}
 	if action.Message != "需要引用表情包消息" {
 		t.Fatalf("unexpected message: got=%q want=%q", action.Message, "需要引用表情包消息")
+	}
+	if action.ShouldSave {
+		t.Fatal("expected ShouldSave=false")
+	}
+}
+
+func TestTagCommandCountValidation(t *testing.T) {
+	svc := NewService(config.Config{
+		BotUserID:   "1558109748",
+		BotNickname: "你居垦",
+	}, nil, nil, nil, nil, nil)
+
+	match := svc.MatchCommand(".tag 0")
+	if match == nil || match.Command.Key != commandTag {
+		t.Fatalf("expected commandTag match, got %#v", match)
+	}
+
+	action, err := svc.ExecuteCommand(context.Background(), CommandContext{
+		GroupID:    "10001",
+		MessageID:  "20002",
+		RawMessage: ".tag 0",
+	}, match)
+	if err != nil {
+		t.Fatalf("ExecuteCommand failed: %v", err)
+	}
+	if action == nil || action.Message != "参数错误" {
+		t.Fatalf("expected 参数错误, got %#v", action)
 	}
 	if action.ShouldSave {
 		t.Fatal("expected ShouldSave=false")

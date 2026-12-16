@@ -363,10 +363,10 @@ func (s *Store) RecentMessageImages(ctx context.Context, groupID string, limit i
 
 	var rows []model.Image
 	recentMessageIDs := s.db.WithContext(ctx).
-		Table(`message AS m`).
-		Select(`m.message_id`).
-		Where("m.group_id = ?", groupID).
-		Order("m.time DESC").
+		Table(`message AS recent_m`).
+		Select(`recent_m.message_id`).
+		Where("recent_m.group_id = ?", groupID).
+		Order("recent_m.time DESC").
 		Limit(limit)
 
 	err := s.db.WithContext(ctx).
@@ -423,8 +423,51 @@ func (s *Store) MemesByMessageID(ctx context.Context, groupID string, messageID 
 	if err := query.Order("i.id ASC, me.id ASC").Scan(&rows).Error; err != nil {
 		return nil, err
 	}
+	return dedupeMemesByID(rows), nil
+}
+
+func (s *Store) RecentMessageMemes(ctx context.Context, groupID string, limit int) ([]model.Meme, error) {
+	return s.RecentAndReplyMessageMemes(ctx, groupID, limit, "")
+}
+
+func (s *Store) RecentAndReplyMessageMemes(ctx context.Context, groupID string, limit int, replyMessageID string) ([]model.Meme, error) {
+	replyMessageID = strings.TrimSpace(replyMessageID)
+	if limit <= 0 && replyMessageID == "" {
+		return nil, nil
+	}
+	if limit <= 0 {
+		return s.MemesByMessageID(ctx, groupID, replyMessageID)
+	}
+
+	recentMessageIDs := s.db.WithContext(ctx).
+		Table(`message AS recent_m`).
+		Select(`recent_m.message_id`).
+		Where("recent_m.group_id = ?", groupID).
+		Order("recent_m.time DESC").
+		Limit(limit)
+
+	query := s.db.WithContext(ctx).
+		Table(`image AS i`).
+		Select(`me.id, me.sha256, me.phash, me.file_name, me.ocr_words, me.emotion_words, me.scene_words, me.visual_words`).
+		Joins(`JOIN message m ON i.message_id = m.message_id`).
+		Joins(`JOIN meme me ON me.phash = i.image_hash`).
+		Where("m.group_id = ? AND me.file_name <> ''", groupID)
+	if replyMessageID != "" {
+		query = query.Where("(i.message_id IN (?) OR i.message_id = ?)", recentMessageIDs, replyMessageID)
+	} else {
+		query = query.Where("i.message_id IN (?)", recentMessageIDs)
+	}
+
+	var rows []model.Meme
+	if err := query.Order("m.time ASC, i.id ASC, me.id ASC").Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	return dedupeMemesByID(rows), nil
+}
+
+func dedupeMemesByID(rows []model.Meme) []model.Meme {
 	if len(rows) <= 1 {
-		return rows, nil
+		return rows
 	}
 	seen := make(map[int64]struct{}, len(rows))
 	deduped := make([]model.Meme, 0, len(rows))
@@ -435,7 +478,7 @@ func (s *Store) MemesByMessageID(ctx context.Context, groupID string, messageID 
 		seen[row.ID] = struct{}{}
 		deduped = append(deduped, row)
 	}
-	return deduped, nil
+	return deduped
 }
 
 func (s *Store) RecentMessageAndImages(ctx context.Context, groupID string, limit int) ([]MessageWithImages, error) {
