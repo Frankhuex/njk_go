@@ -801,6 +801,21 @@ func (s *Store) ReportStats(ctx context.Context, groupID string, start time.Time
 		return nil, err
 	}
 
+	var nailongUsers []ReportNailongUser
+	if err := s.db.WithContext(ctx).Raw(`
+		SELECT COALESCE(u.nickname, '') AS nickname, m.sender_id AS user_id, COUNT(el.id) AS count
+		FROM emoji_like el
+		JOIN message m ON el.message_id = m.message_id
+		LEFT JOIN "user" u ON m.sender_id = u.user_id
+		WHERE m.group_id = ? AND m.time >= ?
+		  AND el.face_id = '38'
+		  AND m.sender_id IS NOT NULL AND m.sender_id <> ''
+		GROUP BY m.sender_id, u.nickname
+		ORDER BY count DESC, m.sender_id ASC
+	`, groupID, start).Scan(&nailongUsers).Error; err != nil {
+		return nil, err
+	}
+
 	return &ReportStats{
 		GroupName:       group.GroupName,
 		MessageCount:    total,
@@ -808,6 +823,7 @@ func (s *Store) ReportStats(ctx context.Context, groupID string, start time.Time
 		LatestChatted:   nightRank,
 		TopAttedUsers:   atted,
 		TopFaces:        topFaces,
+		TopNailongUsers: nailongUsers,
 		StartDate:       start,
 		EndDate:         time.Now(),
 	}, nil
@@ -858,6 +874,7 @@ type ReportStats struct {
 	LatestChatted   []ReportNight
 	TopAttedUsers   []ReportAtUser
 	TopFaces        []ReportFace
+	TopNailongUsers []ReportNailongUser
 	StartDate       time.Time
 	EndDate         time.Time
 }
@@ -882,6 +899,12 @@ type ReportFace struct {
 	FaceID    string `gorm:"column:face_id"`
 	EmojiChar string `gorm:"column:emoji_char"`
 	Count     int64  `gorm:"column:count"`
+}
+
+type ReportNailongUser struct {
+	Nickname string `gorm:"column:nickname"`
+	UserID   string `gorm:"column:user_id"`
+	Count    int64  `gorm:"column:count"`
 }
 
 type nightRow struct {

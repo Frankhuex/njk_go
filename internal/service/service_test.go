@@ -53,6 +53,9 @@ func TestFormatReportDropsTopicAndWordSections(t *testing.T) {
 			{FaceID: "66", Count: 15},
 			{FaceID: "127822", EmojiChar: "🍎", Count: 8},
 		},
+		TopNailongUsers: []pgstore.ReportNailongUser{
+			{Nickname: "乙", UserID: "2", Count: 7},
+		},
 		StartDate: time.Date(2026, 4, 10, 5, 0, 0, 0, time.Local),
 		EndDate:   time.Date(2026, 4, 16, 1, 0, 0, 0, time.Local),
 	}, 6, 5)
@@ -74,6 +77,9 @@ func TestFormatReportDropsTopicAndWordSections(t *testing.T) {
 	}
 	if !strings.Contains(report, " 2. 127822🍎 (8次)") {
 		t.Fatalf("unexpected report face line with emoji_char:\n%s", report)
+	}
+	if !strings.Contains(report, "奶龙大王") || !strings.Contains(report, " 1. 乙(2) (7次)") {
+		t.Fatalf("unexpected report nailong section:\n%s", report)
 	}
 	if strings.Contains(report, "T00:00:00") || strings.Contains(report, "UTC") {
 		t.Fatal("report should not contain raw time suffixes")
