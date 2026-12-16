@@ -54,7 +54,19 @@ func formatReport(stats *pgstore.ReportStats, dayNum int, limit int) string {
 		lines = append(lines, "")
 	}
 
-	if len(stats.TopChattedDates) == 0 && len(stats.LatestChatted) == 0 && len(stats.TopAttedUsers) == 0 {
+	if len(stats.TopFaces) > 0 {
+		lines = append(lines, "😎 【顶流face】")
+		for i, item := range stats.TopFaces {
+			rendered := fmt.Sprintf("[CQ:face,id=%s]", item.FaceID)
+			if emojiChar := strings.TrimSpace(item.EmojiChar); emojiChar != "" {
+				rendered = emojiChar
+			}
+			lines = append(lines, fmt.Sprintf(" %d. %s%s (%d次)", i+1, item.FaceID, rendered, item.Count))
+		}
+		lines = append(lines, "")
+	}
+
+	if len(stats.TopChattedDates) == 0 && len(stats.LatestChatted) == 0 && len(stats.TopAttedUsers) == 0 && len(stats.TopFaces) == 0 {
 		lines = append(lines, fmt.Sprintf("💡 最近 %d 天内暂无可展示的排行数据", limit), "")
 	}
 

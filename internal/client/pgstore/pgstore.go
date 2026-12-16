@@ -766,12 +766,48 @@ func (s *Store) ReportStats(ctx context.Context, groupID string, start time.Time
 		return nil, err
 	}
 
+	var topFaces []ReportFace
+	if err := s.db.WithContext(ctx).Raw(`
+		SELECT ranked.face_id, COALESCE(f.emoji_char, '') AS emoji_char, ranked.count
+		FROM (
+			SELECT face_id, COUNT(*) AS count
+			FROM (
+				SELECT btrim(seg->'data'->>'id') AS face_id
+				FROM message m
+				CROSS JOIN LATERAL jsonb_array_elements(m.raw_json) AS seg
+				WHERE m.group_id = ? AND m.time >= ?
+				  AND jsonb_typeof(m.raw_json) = 'array'
+				  AND m.raw_json @> '[{"type":"face"}]'::jsonb
+				  AND seg->>'type' = 'face'
+				  AND COALESCE(btrim(seg->'data'->>'id'), '') <> ''
+				UNION ALL
+				SELECT btrim(el.face_id) AS face_id
+				FROM emoji_like el
+				JOIN message m ON el.message_id = m.message_id
+				WHERE m.group_id = ? AND m.time >= ?
+				  AND COALESCE(btrim(el.face_id), '') <> ''
+			) combined
+			GROUP BY face_id
+			ORDER BY count DESC,
+				CASE WHEN face_id ~ '^\d+$' THEN face_id::bigint END ASC NULLS LAST,
+				face_id ASC
+			LIMIT ?
+		) ranked
+		LEFT JOIN face f ON f.face_id = ranked.face_id
+		ORDER BY ranked.count DESC,
+			CASE WHEN ranked.face_id ~ '^\d+$' THEN ranked.face_id::bigint END ASC NULLS LAST,
+			ranked.face_id ASC
+	`, groupID, start, groupID, start, limit).Scan(&topFaces).Error; err != nil {
+		return nil, err
+	}
+
 	return &ReportStats{
 		GroupName:       group.GroupName,
 		MessageCount:    total,
 		TopChattedDates: days,
 		LatestChatted:   nightRank,
 		TopAttedUsers:   atted,
+		TopFaces:        topFaces,
 		StartDate:       start,
 		EndDate:         time.Now(),
 	}, nil
@@ -821,6 +857,7 @@ type ReportStats struct {
 	TopChattedDates []ReportDay
 	LatestChatted   []ReportNight
 	TopAttedUsers   []ReportAtUser
+	TopFaces        []ReportFace
 	StartDate       time.Time
 	EndDate         time.Time
 }
@@ -839,6 +876,12 @@ type ReportAtUser struct {
 	Nickname string `gorm:"column:nickname"`
 	UserID   string `gorm:"column:user_id"`
 	Count    int64  `gorm:"column:count"`
+}
+
+type ReportFace struct {
+	FaceID    string `gorm:"column:face_id"`
+	EmojiChar string `gorm:"column:emoji_char"`
+	Count     int64  `gorm:"column:count"`
 }
 
 type nightRow struct {
