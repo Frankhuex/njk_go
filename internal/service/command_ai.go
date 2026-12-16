@@ -16,16 +16,19 @@ import (
 
 const maxAIHistoryMessages = 500
 
-func parseAIHistoryCount(value string) int {
+func parseAIHistoryCount(value string) (int, bool) {
 	count, err := strconv.Atoi(value)
 	if err != nil || count > maxAIHistoryMessages {
-		return maxAIHistoryMessages
+		return 0, false
 	}
-	return count
+	return count, true
 }
 
 func (s *Service) handleAIPromptCommand(ctx context.Context, cmdCtx CommandContext, match CommandMatch) (*OutboundAction, error) {
-	count := parseAIHistoryCount(match.Groups[1])
+	count, ok := parseAIHistoryCount(match.Groups[1])
+	if !ok {
+		return simpleOutbound(cmdCtx.GroupID, fmt.Sprintf("最多%d条", maxAIHistoryMessages)), nil
+	}
 	history, err := s.store.RecentMessageAndImages(ctx, cmdCtx.GroupID, count)
 	if err != nil {
 		return nil, err
@@ -46,7 +49,10 @@ func (s *Service) handleAIPromptCommand(ctx context.Context, cmdCtx CommandConte
 }
 
 func (s *Service) handleAICommand(ctx context.Context, cmdCtx CommandContext, match CommandMatch) (*OutboundAction, error) {
-	count := parseAIHistoryCount(match.Groups[1])
+	count, ok := parseAIHistoryCount(match.Groups[1])
+	if !ok {
+		return simpleOutbound(cmdCtx.GroupID, fmt.Sprintf("最多%d条", maxAIHistoryMessages)), nil
+	}
 	history, err := s.store.RecentMessageAndImages(ctx, cmdCtx.GroupID, count)
 	if err != nil {
 		return nil, err

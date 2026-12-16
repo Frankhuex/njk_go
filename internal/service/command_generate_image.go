@@ -2,9 +2,9 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"regexp"
-	"strconv"
 	"strings"
 
 	"njk_go/internal/client/pgstore"
@@ -24,8 +24,11 @@ func (s *Service) handleGenerateImageCommand(ctx context.Context, cmdCtx Command
 		return simpleOutbound(groupID, "生图服务未配置"), nil
 	}
 
-	count, err := strconv.Atoi(match.Groups[1])
-	if err != nil || count <= 0 {
+	count, ok := parseAIHistoryCount(match.Groups[1])
+	if !ok {
+		return simpleOutbound(groupID, fmt.Sprintf("最多%d条", maxAIHistoryMessages)), nil
+	}
+	if count <= 0 {
 		return simpleOutbound(groupID, "参数错误"), nil
 	}
 
