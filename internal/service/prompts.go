@@ -341,7 +341,7 @@ CQ码可以与正文组合在同一条消息中，仅在确实有助于表达时
 		},
 		{
 			Key:     commandFaceID,
-			Pattern: `^ *\.faceid *(\d+)(?:-(\d+))? *$`,
+			Pattern: `^(?: *(?:\[CQ:reply,[^\]]*\]|\[CQ:at,[^\]]*\]))* *\.faceid *(\d+)(?:-(\d+))? *$`,
 		},
 		{
 			Key:     commandFaceIDTag,
